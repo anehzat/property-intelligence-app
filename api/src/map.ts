@@ -20,7 +20,18 @@ export function mapType(t: unknown): LiveListing["type"] {
   return "development"
 }
 
-export function mapListing(raw: unknown, suburb: string): LiveListing | null {
+export interface Place {
+  suburb: string
+  state: string
+}
+
+/** Splits a Cotality locality suggestion such as "Glebe NSW 2037" into suburb and state. */
+export function parseLocality(name: string): Place {
+  const m = name.trim().match(/^(.+?)\s+(NSW|VIC|QLD|SA|WA|TAS|NT|ACT)(?:\s+\d{4})?$/)
+  return m ? { suburb: m[1], state: m[2] } : { suburb: name.trim(), state: "" }
+}
+
+export function mapListing(raw: unknown, { suburb, state }: Place): LiveListing | null {
   const p: Json = (raw as Json)?.propertySummary
   const id = num(p?.id)
   const lat = num(p?.coordinate?.latitude)
@@ -33,7 +44,7 @@ export function mapListing(raw: unknown, suburb: string): LiveListing | null {
     cotalityId: id,
     address: str(p.address?.singleLineAddress) ?? "Address unavailable",
     suburb,
-    state: "NSW",
+    state,
     lat,
     lng,
     type: mapType(p.propertyType),
@@ -51,18 +62,19 @@ export function mapListing(raw: unknown, suburb: string): LiveListing | null {
   }
 }
 
-export function mapSearch(body: unknown, suburb: string, page: number): ListingsResponse {
+export function mapSearch(body: unknown, place: Place, page: number): ListingsResponse {
   const b = body as Json
   const list: unknown[] = Array.isArray(b?._embedded?.propertySummaryList)
     ? b._embedded.propertySummaryList
     : []
   return {
-    suburb,
+    suburb: place.suburb,
+    state: place.state,
     page,
     totalPages: num(b?.page?.totalPages) ?? 0,
     total: num(b?.page?.totalElements) ?? 0,
     listings: list
-      .map((x) => mapListing(x, suburb))
+      .map((x) => mapListing(x, place))
       .filter((x): x is LiveListing => x !== null),
   }
 }

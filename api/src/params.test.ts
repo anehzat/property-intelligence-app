@@ -2,9 +2,9 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { BadRequest, parseConnectBody, parseListingsQuery, parsePropertyId } from "./params.ts"
 
-test("parseListingsQuery accepts supported suburbs case-insensitively", () => {
-  assert.deepEqual(parseListingsQuery({ suburb: "quakers hill" }), {
-    suburb: "Quakers Hill", types: [], minLandArea: 0, page: 0,
+test("parseListingsQuery accepts any suburb name and tidies its spacing", () => {
+  assert.deepEqual(parseListingsQuery({ suburb: "  glebe   nsw " }), {
+    suburb: "glebe nsw", types: [], minLandArea: 0, page: 0,
   })
 })
 
@@ -15,8 +15,14 @@ test("parseListingsQuery parses types, land area and page", () => {
   )
 })
 
-test("parseListingsQuery rejects unsupported or missing suburbs", () => {
-  for (const suburb of [undefined, "", "Glebe", "../Blacktown"]) {
+test("parseListingsQuery accepts suburbs with postcodes, apostrophes and hyphens", () => {
+  for (const suburb of ["Glebe 2037", "O'Connor ACT", "Kings Langley", "Bonnet Bay-Como", "St. Ives"]) {
+    assert.equal(parseListingsQuery({ suburb }).suburb, suburb)
+  }
+})
+
+test("parseListingsQuery rejects missing, too short, too long or odd suburbs", () => {
+  for (const suburb of [undefined, "", " ", "G", "x".repeat(61), "../Blacktown", "Glebe&page=1", "<script>"]) {
     assert.throws(() => parseListingsQuery({ suburb }), BadRequest, String(suburb))
   }
 })

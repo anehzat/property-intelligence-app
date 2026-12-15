@@ -1,7 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import {
-  LiveError, campaignUrl, centerOf, fetchLive, isListingsResponse, listingsUrl, matchLiveSuburb,
+  LiveError, campaignUrl, centerOf, fetchLive, isListingsResponse, listingsUrl, liveSuburbQuery,
 } from "./live.ts"
 
 test("listingsUrl encodes the query", () => {
@@ -71,27 +71,16 @@ test("fetchLive rejects unexpected shapes and network failures", async () => {
   }
 })
 
-test("matchLiveSuburb finds live suburbs in free text, tolerating a trailing s", () => {
-  assert.equal(matchLiveSuburb("Quakers Hills"), "Quakers Hill")
-  assert.equal(matchLiveSuburb("houses in seven hills nsw"), "Seven Hills")
-  assert.equal(matchLiveSuburb("BLACKTOWN"), "Blacktown")
-  assert.equal(matchLiveSuburb("quakers  hill"), "Quakers Hill")
+test("liveSuburbQuery passes any suburb-like text to Cotality, tidied", () => {
+  assert.equal(liveSuburbQuery("glebe"), "glebe")
+  assert.equal(liveSuburbQuery("  Quakers   Hill "), "Quakers Hill")
+  assert.equal(liveSuburbQuery("Glebe 2037"), "Glebe 2037")
+  assert.equal(liveSuburbQuery("O'Connor ACT"), "O'Connor ACT")
+  assert.equal(liveSuburbQuery("Bonnet Bay-Como"), "Bonnet Bay-Como")
 })
 
-test("matchLiveSuburb ignores other places", () => {
-  assert.equal(matchLiveSuburb("Glebe"), null)
-  assert.equal(matchLiveSuburb("Blacktowner"), null)
-  assert.equal(matchLiveSuburb(""), null)
-  assert.equal(matchLiveSuburb("Find properties with LMR upside"), null)
-  assert.equal(matchLiveSuburb("black"), null)
-})
-
-test("matchLiveSuburb tolerates a missing s, odd spacing and small typos", () => {
-  assert.equal(matchLiveSuburb("seven hill"), "Seven Hills")
-  assert.equal(matchLiveSuburb("seven halls"), "Seven Hills")
-  assert.equal(matchLiveSuburb("sevenhills"), "Seven Hills")
-  assert.equal(matchLiveSuburb("Black town"), "Blacktown")
-  assert.equal(matchLiveSuburb("blaktown"), "Blacktown")
-  assert.equal(matchLiveSuburb("quaker hill"), "Quakers Hill")
-  assert.equal(matchLiveSuburb("houses in qakers hils"), "Quakers Hill")
+test("liveSuburbQuery rejects text the API would refuse", () => {
+  for (const t of ["", " ", "g", "x".repeat(61), "<script>", "glebe?", "-glebe"]) {
+    assert.equal(liveSuburbQuery(t), null, t)
+  }
 })

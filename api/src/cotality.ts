@@ -19,11 +19,17 @@ export interface Creds {
 }
 
 export interface CotalityClient {
-  suggestLocality(query: string, userToken?: string): Promise<number>
+  /** The first locality Cotality suggests for free text, with its name, e.g. "Glebe NSW 2037". */
+  suggestLocality(query: string, userToken?: string): Promise<Locality>
   searchForSale(localityId: number, q: ListingsQuery, userToken?: string): Promise<unknown>
   saleCampaign(propertyId: number, userToken?: string): Promise<unknown>
   /** Cotality Content Services (disclaimers, copyright). Always the application token. */
   legalContent(category: "copyrights" | "disclaimers", key: string): Promise<unknown>
+}
+
+export interface Locality {
+  localityId: number
+  name: string
 }
 
 const REFRESH_MARGIN_MS = 5 * 60_000
@@ -42,7 +48,7 @@ export function createCotality(
 ): CotalityClient {
   let creds: Creds | null = null
   let token: { value: string; expiresAt: number } | null = null
-  const localities = new Map<string, number>()
+  const localities = new Map<string, Locality>()
 
   async function getCreds() {
     creds ??= await loadCreds()
@@ -91,18 +97,23 @@ export function createCotality(
 
   return {
     async suggestLocality(query, userToken) {
-      const cached = localities.get(query)
+      const key = query.toLowerCase()
+      const cached = localities.get(key)
       if (cached !== undefined) return cached
       const body = (await get(
         `/property/au/v2/suggest.json?q=${encodeURIComponent(query)}&suggestionTypes=locality`,
         userToken,
-      )) as { suggestions?: { suggestionType?: string; localityId?: unknown }[] } | null
+      )) as { suggestions?: { suggestionType?: string; localityId?: unknown; suggestion?: unknown }[] } | null
       const hit = body?.suggestions?.find(
         (s) => s.suggestionType === "locality" && typeof s.localityId === "number",
       )
       if (!hit) throw new CotalityError(404, "Locality not found")
-      localities.set(query, hit.localityId as number)
-      return hit.localityId as number
+      const locality = {
+        localityId: hit.localityId as number,
+        name: typeof hit.suggestion === "string" && hit.suggestion.trim() ? hit.suggestion.trim() : query,
+      }
+      localities.set(key, locality)
+      return locality
     },
     searchForSale(localityId, q, userToken) {
       return get(searchPath(localityId, q), userToken)

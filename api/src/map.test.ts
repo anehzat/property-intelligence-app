@@ -1,6 +1,8 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { mapCampaign, mapListing, mapSearch, mapType, parsePrice } from "./map.ts"
+import { mapCampaign, mapListing, mapSearch, mapType, parseLocality, parsePrice } from "./map.ts"
+
+const blacktown = { suburb: "Blacktown", state: "NSW" }
 
 const raw = (over: Record<string, unknown> = {}) => ({
   propertySummary: {
@@ -32,6 +34,17 @@ test("parsePrice returns null for anything that isn't one amount", () => {
   }
 })
 
+test("parseLocality splits Cotality's locality suggestion", () => {
+  assert.deepEqual(parseLocality("Glebe NSW 2037"), { suburb: "Glebe", state: "NSW" })
+  assert.deepEqual(parseLocality("Bonnet Bay-Como NSW 2226"), { suburb: "Bonnet Bay-Como", state: "NSW" })
+  assert.deepEqual(parseLocality("Richmond VIC 3121"), { suburb: "Richmond", state: "VIC" })
+  assert.deepEqual(parseLocality("Darwin City NT 0800"), { suburb: "Darwin City", state: "NT" })
+})
+
+test("parseLocality keeps unexpected text whole", () => {
+  assert.deepEqual(parseLocality("Glebe"), { suburb: "Glebe", state: "" })
+})
+
 test("mapType maps Cotality property types", () => {
   assert.equal(mapType("HOUSE"), "house")
   assert.equal(mapType("UNIT"), "apartment")
@@ -41,7 +54,7 @@ test("mapType maps Cotality property types", () => {
 })
 
 test("mapListing maps a full record", () => {
-  assert.deepEqual(mapListing(raw(), "Blacktown"), {
+  assert.deepEqual(mapListing(raw(), blacktown), {
     id: "cl-123",
     cotalityId: 123,
     address: "1 Main St Blacktown NSW 2148",
@@ -67,7 +80,7 @@ test("mapListing maps a full record", () => {
 test("mapListing turns missing optional fields into null", () => {
   const l = mapListing(
     raw({ attributes: {}, otmForSaleDetail: {}, propertyPhoto: undefined }),
-    "Blacktown",
+    blacktown,
   )
   assert.ok(l)
   assert.equal(l.beds, null)
@@ -79,9 +92,9 @@ test("mapListing turns missing optional fields into null", () => {
 })
 
 test("mapListing drops records without id or coordinates", () => {
-  assert.equal(mapListing(raw({ id: undefined }), "Blacktown"), null)
-  assert.equal(mapListing(raw({ coordinate: {} }), "Blacktown"), null)
-  assert.equal(mapListing({}, "Blacktown"), null)
+  assert.equal(mapListing(raw({ id: undefined }), blacktown), null)
+  assert.equal(mapListing(raw({ coordinate: {} }), blacktown), null)
+  assert.equal(mapListing({}, blacktown), null)
 })
 
 test("mapSearch maps paging and skips bad records", () => {
@@ -89,12 +102,12 @@ test("mapSearch maps paging and skips bad records", () => {
     _embedded: { propertySummaryList: [raw(), raw({ coordinate: null })] },
     page: { totalElements: 182, totalPages: 10, number: 0, size: 20 },
   }
-  const r = mapSearch(body, "Blacktown", 0)
+  const r = mapSearch(body, blacktown, 0)
   assert.equal(r.total, 182)
   assert.equal(r.totalPages, 10)
   assert.equal(r.listings.length, 1)
-  assert.deepEqual(mapSearch({}, "Blacktown", 2), {
-    suburb: "Blacktown", page: 2, totalPages: 0, total: 0, listings: [],
+  assert.deepEqual(mapSearch({}, blacktown, 2), {
+    suburb: "Blacktown", state: "NSW", page: 2, totalPages: 0, total: 0, listings: [],
   })
 })
 

@@ -1,8 +1,9 @@
 "use client"
 
-import { Info, Loader2, TrendingUp } from "lucide-react"
+import { useState } from "react"
+import { Info, Loader2, Search, TrendingUp } from "lucide-react"
 import { useN3X7 } from "@/lib/store"
-import { LIVE_SUBURBS, LIVE_TYPES, landAreaOptions } from "@/lib/live"
+import { LIVE_TYPES, landAreaOptions, liveSuburbQuery } from "@/lib/live"
 import { LiveListingCard } from "./live-listing-card"
 import { SourceSwitch } from "./source-switch"
 import { CotalityDisclaimers, CotalityLogo } from "./cotality-legal"
@@ -26,26 +27,15 @@ export function LivePanel() {
             </h2>
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <TrendingUp className="size-3.5 text-success" />
-              {live.status === "ok" ? `${live.total} for sale in ${q.suburb}` : `Live listings in ${q.suburb}`}
+              {live.status === "ok" ? `${live.total} for sale in ${live.place || q.suburb}` : `Live listings in ${q.suburb}`}
             </p>
           </div>
           <SourceSwitch />
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <label className="flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 text-xs text-muted-foreground">
-            Suburb
-            <select
-              value={q.suburb}
-              onChange={(e) => setLiveQuery({ suburb: e.target.value })}
-              className="bg-transparent py-0.5 font-medium text-foreground outline-none"
-              aria-label="Suburb"
-            >
-              {LIVE_SUBURBS.map((s) => (
-                <option key={s} value={s} className="bg-popover">{s}</option>
-              ))}
-            </select>
-          </label>
+          {/* Keyed so a search-bar search refills the box */}
+          <SuburbInput key={q.suburb} value={q.suburb} onSubmit={(suburb) => setLiveQuery({ suburb })} />
           {LIVE_TYPES.map((t) => (
             <button
               key={t.id}
@@ -78,8 +68,7 @@ export function LivePanel() {
 
         <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
           <Info className="mt-px size-3 shrink-0" />
-          Sandbox data: Blacktown, Quakers Hill, Seven Hills only. Frontage and TOD flags aren&apos;t available from
-          Cotality yet.
+          Any Australian suburb Cotality knows. Frontage and TOD flags aren&apos;t available from Cotality yet.
         </p>
       </div>
 
@@ -138,5 +127,39 @@ export function LivePanel() {
         </div>
       </ScrollArea>
     </div>
+  )
+}
+
+/** Free-text suburb box: Cotality looks the text up when the user presses Enter or leaves the box. */
+function SuburbInput({ value, onSubmit }: { value: string; onSubmit: (suburb: string) => void }) {
+  const [draft, setDraft] = useState(value)
+  const commit = () => {
+    const suburb = liveSuburbQuery(draft)
+    if (suburb && suburb !== value) onSubmit(suburb)
+    else setDraft(value)
+  }
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        commit()
+      }}
+      className="flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 text-xs text-muted-foreground focus-within:border-primary/60"
+    >
+      <Search className="size-3 shrink-0" />
+      <input
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        // Enter that only finishes an IME word (e.g. Vietnamese Telex) shouldn't search yet
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && e.nativeEvent.isComposing) e.preventDefault()
+        }}
+        maxLength={60}
+        placeholder="Suburb"
+        aria-label="Suburb"
+        className="w-28 bg-transparent py-0.5 font-medium text-foreground outline-none placeholder:text-muted-foreground"
+      />
+    </form>
   )
 }

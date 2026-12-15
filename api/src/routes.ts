@@ -1,9 +1,8 @@
 import { CotalityError, type CotalityClient } from "./cotality.ts"
-import { mapCampaign, mapSearch } from "./map.ts"
+import { mapCampaign, mapSearch, parseLocality } from "./map.ts"
 import type { LegalSection } from "./legal.ts"
 import {
   BadRequest,
-  SUPPORTED_SUBURBS,
   parseConnectBody,
   parseListingsQuery,
   parsePropertyId,
@@ -127,10 +126,19 @@ export async function route(
     if (event.routeKey === "GET /listings") {
       const q = parseListingsQuery(event.queryStringParameters ?? {})
       const token = await dataToken()
-      const localityId = await client.suggestLocality(SUPPORTED_SUBURBS[q.suburb], token)
-      const body = await client.searchForSale(localityId, q, token)
+      let locality
+      try {
+        locality = await client.suggestLocality(q.suburb, token)
+      } catch (e) {
+        if (e instanceof CotalityError && e.status === 404) {
+          status = 404
+          return json(status, { error: `Cotality has no suburb matching "${q.suburb}"` })
+        }
+        throw e
+      }
+      const body = await client.searchForSale(locality.localityId, q, token)
       status = 200
-      return json(status, mapSearch(body, q.suburb, q.page))
+      return json(status, mapSearch(body, parseLocality(locality.name), q.page))
     }
     if (event.routeKey === "GET /listings/{id}/campaign") {
       const id = parsePropertyId(event.pathParameters?.id)

@@ -57,10 +57,12 @@ export interface LiveState {
   listings: LiveListing[]
   total: number
   totalPages: number
+  /** Cotality's name for the suburb found, e.g. "Glebe NSW" for "glebe". */
+  place: string | null
   error: string | null
 }
 
-const idleLive: LiveState = { status: "idle", listings: [], total: 0, totalPages: 0, error: null }
+const idleLive: LiveState = { status: "idle", listings: [], total: 0, totalPages: 0, place: null, error: null }
 
 interface N3X7State {
   properties: Property[]
@@ -258,7 +260,14 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
         if (!token) throw new Error("Your session has expired. Sign in again.")
         const res = await fetchLive(listingsUrl(config.apiUrl, liveQuery, rpdata === "skipped"), token, isListingsResponse)
         if (cancelled) return
-        setLive({ status: "ok", listings: res.listings, total: res.total, totalPages: res.totalPages, error: null })
+        setLive({
+          status: "ok",
+          listings: res.listings,
+          total: res.total,
+          totalPages: res.totalPages,
+          place: [res.suburb, res.state].filter(Boolean).join(" "),
+          error: null,
+        })
         const center = centerOf(res.listings)
         if (center) setFlyTarget({ center, zoom: 14, key: Date.now() })
       } catch (e) {

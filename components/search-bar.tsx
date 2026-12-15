@@ -10,7 +10,7 @@ import { LIVE_SUBURBS } from "@/lib/live"
 import { noMatchMessage, routeSearch } from "@/lib/search-route"
 import { cn } from "@/lib/utils"
 
-// With the demo and the analyst hidden, only the Cotality suburbs are worth suggesting
+// With the demo and the analyst hidden, suggest a few suburbs to search on Cotality
 const suggestions: readonly string[] = features.ai || features.demo ? exampleSearches : LIVE_SUBURBS
 
 export function SearchBar() {
@@ -29,18 +29,18 @@ export function SearchBar() {
     setQuery(q)
     setOpen(false)
     setNotice(null)
-    const route = routeSearch(q, suburbs)
+    const route = routeSearch(q, suburbs, features)
     if (route.kind === "live") {
-      // A Cotality sandbox suburb switches Discover to live listings
+      // Any suburb switches Discover to live Cotality listings
       setDataSource("live")
       setLiveQuery({ suburb: route.suburb })
       if (pathname !== "/") router.push("/")
-    } else if (route.kind === "demo" && features.demo) {
+    } else if (route.kind === "demo") {
       // Searches naming a known demo suburb drive the Discover filters
       setDataSource("demo")
       setFilters(route.patch)
       if (pathname !== "/") router.push("/")
-    } else if (route.kind === "ai" && features.ai) {
+    } else if (route.kind === "ai") {
       askAi(q)
       router.push("/analyst")
     } else {
@@ -99,7 +99,7 @@ export function SearchBar() {
                 Try asking
               </>
             ) : (
-              "Live suburbs"
+              "Try a suburb"
             )}
           </p>
           {suggestions.map((s) => (
