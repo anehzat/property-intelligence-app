@@ -123,6 +123,14 @@ export function summarise(key: LayerKey, features: Attrs[]): string[] {
   return [...out].sort((a, b) => a.localeCompare(b, "en", { numeric: true }))
 }
 
+/**
+ * Whether these checks mean anything for a listing in this state. The planning layers and the Housing Pattern Book
+ * are NSW-only: elsewhere the layers find nothing, which would read as "no restrictions".
+ */
+export function siteChecksCover(state: string): boolean {
+  return state === "NSW"
+}
+
 /** Affected restrictions and failed checks. Easement is always unknown (it needs a title search), so it isn't counted. */
 export function verdict(restrictions: Restriction[]): { affected: Restriction[]; unknown: number } {
   return {

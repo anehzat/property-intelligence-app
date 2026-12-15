@@ -38,6 +38,25 @@ function useSiteChecks(lat: number, lng: number): ChecksState {
   return state
 }
 
+/** Stands in for "What you can build" outside NSW, where the NSW planning layers and Pattern Book don't apply. */
+export function BuildablePatternsNswOnly({ state }: { state: string }) {
+  return (
+    <div>
+      <h3 className="mb-2.5 flex items-center gap-2 text-sm font-semibold text-foreground">
+        <Building2 className="size-4 text-primary" />
+        What you can build
+      </h3>
+      <div className="flex items-start gap-2.5 rounded-xl border border-border p-3 text-xs text-muted-foreground">
+        <HelpCircle className="mt-px size-3.5 shrink-0" />
+        <span>
+          Site checks cover NSW only. {state ? `This property is in ${state}, so` : "This property's state is unknown, so"}{" "}
+          zoning, land restrictions and NSW Pattern Book designs aren&apos;t checked.
+        </span>
+      </div>
+    </div>
+  )
+}
+
 /**
  * "What you can build", in two steps: (1) LEP controls and the NSW Housing Pattern Book designs whose minimum
  * lot area and width this lot meets, then (2) land restrictions from NSW planning layers.
