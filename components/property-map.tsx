@@ -11,6 +11,7 @@ import {
   useMap,
 } from "react-leaflet"
 import L from "leaflet"
+import MarkerClusterGroup from "react-leaflet-cluster"
 import { Crosshair, Layers, Locate, Plus, Minus } from "lucide-react"
 import { MAP_CENTER, planningZones, layerMeta, properties } from "@/lib/mock-data"
 import type { LiveListing, Property } from "@/lib/types"
@@ -95,6 +96,20 @@ function liveMarkerIcon(l: LiveListing, active: boolean) {
   return L.divIcon({ className: "n3x7-marker", html, iconSize: [0, 0], iconAnchor: [0, 0] })
 }
 
+/** Round badge with the number of listings it stands for; click to zoom in. */
+function clusterIcon(cluster: { getChildCount(): number }) {
+  const n = cluster.getChildCount()
+  const size = n < 10 ? 34 : n < 50 ? 40 : 46
+  return L.divIcon({
+    className: "n3x7-marker",
+    html: `<div style="width:${size}px;height:${size}px;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;
+      border-radius:999px;background:rgba(74,168,255,0.92);border:3px solid rgba(74,168,255,0.35);background-clip:padding-box;
+      box-shadow:0 4px 14px rgba(0,0,0,0.45);font-family:var(--font-mono, monospace);font-size:12px;font-weight:700;color:#0f1319;">${n}</div>`,
+    iconSize: [0, 0],
+    iconAnchor: [0, 0],
+  })
+}
+
 function MapController() {
   const map = useMap()
   const { selectedId, flyTarget, selectedLive } = useN3X7()
@@ -174,7 +189,10 @@ function MapLegend({
   overlayStatus: "loading" | "ok" | "error"
 }) {
   const { layers } = useN3X7()
-  const [showLegend, setShowLegend] = useState(true)
+  // Small screens start with the legend folded so it doesn't cover the map.
+  const [showLegend, setShowLegend] = useState(
+    () => typeof window === "undefined" || window.matchMedia("(min-width: 1024px)").matches,
+  )
   const legendItems = layerMeta.filter(
     (l) => layers[l.id as keyof typeof layers],
   )
@@ -182,7 +200,7 @@ function MapLegend({
   return (
     <div className="absolute bottom-4 left-4 z-[500]">
       {showLegend ? (
-        <div className="glass w-56 rounded-xl p-3">
+        <div className="glass w-56 max-w-[calc(100vw-2rem)] rounded-xl p-3">
           <div className="mb-2 flex items-center justify-between">
             <span className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-foreground uppercase">
               <Layers className="size-3.5 text-primary" />
@@ -306,6 +324,13 @@ export default function PropertyMap() {
           </Polygon>
         ))}
 
+        <MarkerClusterGroup
+          key={dataSource}
+          chunkedLoading
+          showCoverageOnHover={false}
+          maxClusterRadius={80}
+          iconCreateFunction={clusterIcon}
+        >
         {layers.listings &&
           dataSource === "demo" &&
           filteredProperties.map((p) => (
@@ -360,13 +385,14 @@ export default function PropertyMap() {
               eventHandlers={{ click: () => openLive(l) }}
             />
           ))}
+        </MarkerClusterGroup>
 
         <MapController />
         <MapControls />
         <MapLegend overlayStatus={overlayStatus} />
       </MapContainer>
       {dataSource === "live" && live.listings.length > 0 && (
-        <div className="glass pointer-events-none absolute bottom-2 left-2 z-[500] rounded-lg px-2 py-1">
+        <div className="glass pointer-events-none absolute right-2 bottom-6 z-[500] rounded-lg px-2 py-1">
           <CotalityLogo />
         </div>
       )}

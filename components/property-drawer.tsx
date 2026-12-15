@@ -48,7 +48,7 @@ export function PropertyDrawer() {
     <Sheet open={drawerOpen} onOpenChange={(o) => !o && closeDrawer()}>
       <SheetContent
         side="right"
-        className="w-full gap-0 overflow-y-auto bg-background p-0 sm:!max-w-lg"
+        className="w-full gap-0 overflow-y-auto bg-background p-0 data-[side=right]:w-full sm:!max-w-lg"
       >
         {p && (
           <>

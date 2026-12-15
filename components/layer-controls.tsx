@@ -21,24 +21,32 @@ export function LayerControls({ className }: { className?: string }) {
   const [open, setOpen] = useState(false)
 
   return (
-    <div className={cn("glass w-64 overflow-hidden rounded-xl", className)}>
+    <div
+      className={cn(
+        "glass overflow-hidden rounded-xl",
+        open ? "w-64 max-w-[calc(100vw-5.5rem)]" : "w-auto sm:w-64",
+        className,
+      )}
+    >
       <button
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center gap-2 px-3.5 py-3"
+        aria-expanded={open}
+        aria-label="Intelligence Layers"
+        className="flex w-full items-center gap-2 px-2.5 py-2.5 sm:px-3.5 sm:py-3"
       >
         <Layers className="size-4 text-primary" />
-        <span className="text-sm font-medium text-foreground">
+        <span className={cn("text-sm font-medium text-foreground", !open && "hidden sm:inline")}>
           Intelligence Layers
         </span>
         <ChevronDown
           className={cn(
             "ml-auto size-4 text-muted-foreground transition-transform",
-            open && "rotate-180",
+            open ? "rotate-180" : "hidden sm:block",
           )}
         />
       </button>
       {open && (
-        <ul className="space-y-0.5 border-t border-border p-2">
+        <ul className="max-h-[60vh] space-y-0.5 overflow-y-auto border-t border-border p-2">
           {layerMeta.map((l) => {
             const checked = layers[l.id as LayerId]
             return (

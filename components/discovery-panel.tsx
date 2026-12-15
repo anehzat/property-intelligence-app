@@ -148,7 +148,7 @@ export function DiscoveryPanel() {
       </div>
 
       <ScrollArea className="min-h-0 flex-1">
-        <div className="space-y-4 p-4">
+        <div className="space-y-4 p-4 pb-20 lg:pb-4">
           {noTod ? (
             <div className="glass space-y-3 rounded-2xl p-4">
               <p className="flex items-start gap-2 text-sm text-foreground">
@@ -185,7 +185,11 @@ export function DiscoveryPanel() {
               </button>
             </div>
           ) : (
-            list.map((p) => <PropertyCard key={p.id} property={p} />)
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
+              {list.map((p) => (
+                <PropertyCard key={p.id} property={p} />
+              ))}
+            </div>
           )}
         </div>
       </ScrollArea>

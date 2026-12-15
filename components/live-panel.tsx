@@ -73,7 +73,7 @@ export function LivePanel() {
       </div>
 
       <ScrollArea className="min-h-0 flex-1">
-        <div className="space-y-4 p-4">
+        <div className="space-y-4 p-4 pb-20 lg:pb-4">
           {live.status === "loading" || live.status === "idle" ? (
             <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin" />
@@ -95,9 +95,11 @@ export function LivePanel() {
             </div>
           ) : (
             <>
-              {live.listings.map((l) => (
-                <LiveListingCard key={l.id} listing={l} />
-              ))}
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
+                {live.listings.map((l) => (
+                  <LiveListingCard key={l.id} listing={l} />
+                ))}
+              </div>
               {live.totalPages > 1 && (
                 <div className="flex items-center justify-between pt-2">
                   <Button
