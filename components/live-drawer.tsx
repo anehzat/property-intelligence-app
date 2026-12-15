@@ -77,7 +77,7 @@ export function LiveDrawer() {
 
   return (
     <Sheet open={!!l} onOpenChange={(o) => !o && closeLive()}>
-      <SheetContent side="right" className="w-full gap-0 overflow-y-auto bg-background p-0 sm:!max-w-lg">
+      <SheetContent side="right" className="w-full gap-0 overflow-y-auto bg-background p-0 data-[side=right]:w-full sm:!max-w-lg">
         {l && (
           <>
             <img src={l.image ?? "/placeholder.svg"} alt={l.address} className="h-60 w-full object-cover" />

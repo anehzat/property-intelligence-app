@@ -24,10 +24,10 @@ export function TopHeader() {
     .slice(0, 2)
 
   return (
-    <header className="relative z-10 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-background/80 px-4 backdrop-blur md:px-6">
+    <header className="relative z-10 flex h-14 shrink-0 items-center gap-2 border-b border-border bg-background/80 px-4 backdrop-blur md:h-16 md:gap-3 md:px-6">
       <div className="flex items-center gap-2 md:hidden">
         <Hexagon className="size-6 text-primary" fill="currentColor" />
-        <span className="text-sm font-semibold">
+        <span className="hidden text-sm font-semibold sm:inline">
           N3X7<span className="text-primary">.bot</span>
         </span>
       </div>
@@ -37,7 +37,7 @@ export function TopHeader() {
       </div>
 
       <button
-        className="relative flex size-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        className="relative hidden size-9 items-center justify-center rounded-lg text-muted-foreground md:flex transition-colors hover:bg-accent hover:text-foreground"
         aria-label="Notifications"
       >
         <Bell className="size-4.5" />
@@ -45,17 +45,17 @@ export function TopHeader() {
       </button>
 
       <DropdownMenu>
-        <DropdownMenuTrigger className="flex items-center gap-2 rounded-lg py-1 pr-2 pl-1 transition-colors hover:bg-accent">
+        <DropdownMenuTrigger aria-label="Account menu" className="flex shrink-0 items-center gap-2 rounded-lg p-1 lg:pr-2 transition-colors hover:bg-accent">
           <Avatar className="size-8">
             <AvatarFallback className="bg-primary/15 text-xs font-semibold text-primary">
               {initials}
             </AvatarFallback>
           </Avatar>
-          <div className="hidden text-left leading-tight sm:block">
+          <div className="hidden text-left leading-tight lg:block">
             <p className="text-xs font-medium text-foreground">{name}</p>
             <p className="text-[11px] text-muted-foreground">{user?.role}</p>
           </div>
-          <ChevronDown className="hidden size-4 text-muted-foreground sm:block" />
+          <ChevronDown className="hidden size-4 text-muted-foreground lg:block" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
           <DropdownMenuGroup>
