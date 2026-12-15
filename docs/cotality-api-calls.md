@@ -6,8 +6,8 @@ _Last updated 29 October 2026. Source of truth: `api/src/cotality.ts`, `api/src/
 
 This document lists every Cotality (formerly CoreLogic) API endpoint the N3X7 app calls, in the order it calls them, and the endpoints we plan to add.
 
-- **Environment:** Cotality UAT, `https://api-uat.cotality.com.au` (Production: `https://api.cotality.com.au`). The old sandbox, `api-sbox.corelogic.asia`, was retired in November 2026.
-- **Coverage:** the sandbox has data for three NSW suburbs only: Blacktown, Quakers Hill and Seven Hills.
+- **Environment:** Cotality Production, `https://api.cotality.com.au` (UAT: `https://api-uat.cotality.com.au`). The old sandbox, `api-sbox.corelogic.asia`, was retired in November 2026.
+- **Coverage:** any Australian suburb. The text the user types (e.g. `glebe`, `Glebe 2037`, `Richmond VIC`) goes to the suggest service as typed, and the first locality it returns is searched.
 - **Auth:** OAuth 2.0 client credentials (application-level) today. The RP.Inside user login (authorization code, per-user tokens) is built and switches on once Cotality issues our user Client ID and Secret.
 
 ## 2. How a call travels
@@ -49,8 +49,8 @@ sequenceDiagram
         C-->>L: access_token, expires_in
     end
     opt Suburb not looked up yet
-        L->>C: (2) GET /property/au/v2/suggest.json?q=Blacktown NSW 2148&suggestionTypes=locality
-        C-->>L: localityId
+        L->>C: (2) GET /property/au/v2/suggest.json?q=glebe&suggestionTypes=locality
+        C-->>L: localityId, suggestion (e.g. Glebe NSW 2037)
     end
     L->>C: (3) GET /search/au/property/locality/{localityId}/otmForSale?activeCampaign=true&size=20&page=0
     C-->>L: 20 property summaries + paging
@@ -88,7 +88,7 @@ sequenceDiagram
 | # | Method and path | Purpose | Key parameters | Fields we use | When / caching |
 |---|---|---|---|---|---|
 | 1 | `POST /access/as/token.oauth2?grant_type=client_credentials` | Get an access token | HTTP Basic auth with client ID and secret | `access_token`, `expires_in` | Before any data call. Reused until 5 minutes before expiry, per Lambda instance. Fetched again once if a data call returns 401. |
-| 2 | `GET /property/au/v2/suggest.json` | Turn a suburb name into a Cotality `localityId` | `q` (e.g. `Blacktown NSW 2148`), `suggestionTypes=locality` | `suggestions[].localityId` where `suggestionType = locality` | Once per suburb per Lambda instance, then cached. |
+| 2 | `GET /property/au/v2/suggest.json` | Turn a suburb name into a Cotality `localityId` | `q` (the suburb as the user typed it, e.g. `glebe`), `suggestionTypes=locality` | First `suggestions[]` entry with `suggestionType = locality`: `localityId`, and `suggestion` (e.g. `Glebe NSW 2037`) for the suburb and state shown in the app. None found → the API answers 404. | Once per query (case-insensitive) per Lambda instance, then cached. |
 | 3 | `GET /search/au/property/locality/{localityId}/otmForSale` | **Property sales data:** properties currently for sale in a suburb | `activeCampaign=true`, `size=20`, `page`, optional `pTypes` (HOUSE, UNIT, LAND), optional `landArea` (`{min}-`) | `propertySummary`: `id`, `coordinate`, `address.singleLineAddress`, `propertyType`, `attributes` (bedrooms, bathrooms, carSpaces, landArea), `propertyPhoto.mediumPhotoUrl`, `otmForSaleDetail` (priceDescription, method, date, **agent**, **agency**); `page.totalPages`, `page.totalElements` | Every list load, filter change or page change. Not cached. |
 | 4 | `GET /property-details/au/properties/{propertyId}/otm/campaign/sales` | **Property details data:** the active sale campaign, including agent contact details | `propertyId` from call 3 | Active entry of `forSalePropertyCampaign.campaigns[]`: `agent.agent`, `agent.phoneNumber`, `agency.companyName`, `agency.phoneNumber`, `priceDescription` / `latestAdvertisementPrice`, `auctionDate`, `daysOnMarket` | Each time a property drawer opens. Not cached. |
 

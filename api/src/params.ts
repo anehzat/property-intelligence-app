@@ -1,13 +1,6 @@
 import type { ListingsQuery } from "./types.ts"
 import type { SilentTarget } from "./rpdata-silent.ts"
 
-/** Sandbox-supported suburbs → the query sent to Cotality's suggest service. */
-export const SUPPORTED_SUBURBS: Record<string, string> = {
-  Blacktown: "Blacktown NSW 2148",
-  "Quakers Hill": "Quakers Hill NSW 2763",
-  "Seven Hills": "Seven Hills NSW 2147",
-}
-
 export const LIVE_TYPES = ["HOUSE", "UNIT", "LAND"] as const
 
 export class BadRequest extends Error {
@@ -26,10 +19,11 @@ function intParam(v: string | undefined, name: string, max: number): number {
 }
 
 export function parseListingsQuery(q: Record<string, string | undefined>): ListingsQuery {
-  const names = Object.keys(SUPPORTED_SUBURBS)
-  const wanted = (q.suburb ?? "").trim().toLowerCase()
-  const suburb = names.find((s) => s.toLowerCase() === wanted)
-  if (!suburb) throw new BadRequest(`suburb must be one of: ${names.join(", ")}`)
+  // Any suburb text goes to Cotality's suggest service as typed; only its shape is checked here.
+  const suburb = (q.suburb ?? "").trim().replace(/\s+/g, " ")
+  if (suburb.length < 2 || suburb.length > 60 || !/^[\p{L}\d][\p{L}\d '.,-]*$/u.test(suburb)) {
+    throw new BadRequest("suburb must be 2 to 60 letters, digits, spaces or ' . , -")
+  }
 
   const types = (q.types ?? "")
     .split(",")

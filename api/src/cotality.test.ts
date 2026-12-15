@@ -93,23 +93,33 @@ test("token endpoint outage keeps its status instead of looking like bad credent
   await assert.rejects(createCotality(creds, f.fn).saleCampaign(1), (e) => e instanceof CotalityError && e.status === 404)
 })
 
-test("suggestLocality returns the locality id and caches it", async () => {
+test("suggestLocality returns the first locality and its name, cached case-insensitively", async () => {
   const f = fakeFetch((url) =>
     tokenOk(url) ??
-    json({ suggestions: [{ suggestionType: "locality", localityId: 777, suggestion: "Blacktown NSW 2148" }] }),
+    json({
+      suggestions: [
+        { suggestionType: "street", suggestion: "Glebe Point Rd Glebe NSW 2037" },
+        { suggestionType: "locality", localityId: 777, suggestion: "Glebe NSW 2037" },
+        { suggestionType: "locality", localityId: 888, suggestion: "Glebe TAS 7000" },
+      ],
+    }),
   )
   const c = createCotality(creds, f.fn, () => 0)
-  assert.equal(await c.suggestLocality("Blacktown NSW 2148"), 777)
-  assert.equal(await c.suggestLocality("Blacktown NSW 2148"), 777)
+  const want = { localityId: 777, name: "Glebe NSW 2037" }
+  assert.deepEqual(await c.suggestLocality("glebe"), want)
+  assert.deepEqual(await c.suggestLocality("Glebe"), want)
   const suggestCalls = f.calls.filter((u) => u.includes("suggest.json"))
   assert.equal(suggestCalls.length, 1)
-  assert.ok(suggestCalls[0].includes("q=Blacktown%20NSW%202148"))
+  assert.ok(suggestCalls[0].includes("q=glebe"))
   assert.ok(suggestCalls[0].includes("suggestionTypes=locality"))
 })
 
 test("suggestLocality throws when no locality is found", async () => {
   const f = fakeFetch((url) => tokenOk(url) ?? json({ suggestions: [] }))
-  await assert.rejects(createCotality(creds, f.fn).suggestLocality("Nowhere"), CotalityError)
+  await assert.rejects(
+    createCotality(creds, f.fn).suggestLocality("Nowhere"),
+    (e) => e instanceof CotalityError && e.status === 404,
+  )
 })
 
 test("with a user token, get uses it and does not call the token endpoint", async () => {

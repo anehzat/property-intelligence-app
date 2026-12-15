@@ -111,7 +111,8 @@ export interface LiveListing {
   cotalityId: number
   address: string
   suburb: string
-  state: "NSW"
+  /** From Cotality's locality, e.g. "NSW"; empty if it couldn't be read. */
+  state: string
   lat: number
   lng: number
   type: "house" | "apartment" | "development"
@@ -139,7 +140,9 @@ export interface LiveCampaign {
 }
 
 export interface ListingsResponse {
+  /** Cotality's name for the suburb searched, e.g. "Glebe" for "glebe". */
   suburb: string
+  state: string
   page: number
   totalPages: number
   total: number

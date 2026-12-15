@@ -12,7 +12,7 @@ function client(over: Partial<CotalityClient> = {}): CotalityClient & { queries:
   const queries: string[] = []
   return {
     queries,
-    async suggestLocality(q) { queries.push(q); return 777 },
+    async suggestLocality(q) { queries.push(q); return { localityId: 777, name: "Seven Hills NSW 2147" } },
     async searchForSale() {
       return { _embedded: { propertySummaryList: [summary] }, page: { totalElements: 1, totalPages: 1 } }
     },
@@ -54,16 +54,33 @@ test("GET /listings returns mapped listings", async () => {
   const r = await route({ routeKey: "GET /listings", queryStringParameters: { suburb: "Seven Hills" } }, deps(c), silent)
   assert.equal(r.statusCode, 200)
   assert.equal(r.headers["content-type"], "application/json")
-  assert.deepEqual(c.queries, ["Seven Hills NSW 2147"])
+  assert.deepEqual(c.queries, ["Seven Hills"])
   assert.equal(body(r).listings[0].id, "cl-5")
+  assert.equal(body(r).listings[0].state, "NSW")
   assert.equal(body(r).suburb, "Seven Hills")
+  assert.equal(body(r).state, "NSW")
 })
 
-test("GET /listings with a bad suburb is 400 and never calls Cotality", async () => {
+test("GET /listings sends any suburb to Cotality and answers with Cotality's locality name", async () => {
+  const c = client({ async suggestLocality(q) { c.queries.push(q); return { localityId: 9, name: "Glebe NSW 2037" } } })
+  const r = await route({ routeKey: "GET /listings", queryStringParameters: { suburb: "glebe" } }, deps(c), silent)
+  assert.equal(r.statusCode, 200)
+  assert.deepEqual(c.queries, ["glebe"])
+  assert.equal(body(r).suburb, "Glebe")
+  assert.equal(body(r).listings[0].suburb, "Glebe")
+})
+
+test("GET /listings is 404 when Cotality knows no such suburb", async () => {
+  const c = client({ async suggestLocality() { throw new CotalityError(404, "Locality not found") } })
+  const r = await route({ routeKey: "GET /listings", queryStringParameters: { suburb: "Xyzzy" } }, deps(c), silent)
+  assert.equal(r.statusCode, 404)
+  assert.equal(body(r).error, 'Cotality has no suburb matching "Xyzzy"')
+})
+
+test("GET /listings with a malformed suburb is 400 and never calls Cotality", async () => {
   const c = client()
-  const r = await route({ routeKey: "GET /listings", queryStringParameters: { suburb: "Glebe" } }, deps(c), silent)
+  const r = await route({ routeKey: "GET /listings", queryStringParameters: { suburb: "<x>" } }, deps(c), silent)
   assert.equal(r.statusCode, 400)
-  assert.match(body(r).error, /Blacktown, Quakers Hill, Seven Hills/)
   assert.deepEqual(c.queries, [])
 })
 
@@ -197,7 +214,7 @@ test("a missing claims.sub is 401", async () => {
 test("user mode passes the user's token to Cotality", async () => {
   const seen: (string | undefined)[] = []
   const c = client({
-    async suggestLocality(_q, t) { seen.push(t); return 1 },
+    async suggestLocality(_q, t) { seen.push(t); return { localityId: 1, name: "Blacktown NSW 2148" } },
     async searchForSale(_l, _q, t) { seen.push(t); return {} },
   })
   const r = await route(
@@ -249,7 +266,7 @@ test("a listed user with ?auth=client uses the client credentials", async () => 
   const tk = tokens()
   const seen: (string | undefined)[] = []
   const c = client({
-    async suggestLocality(_q, t) { seen.push(t); return 1 },
+    async suggestLocality(_q, t) { seen.push(t); return { localityId: 1, name: "Blacktown NSW 2148" } },
     async searchForSale(_l, _q, t) { seen.push(t); return {} },
     async saleCampaign(_id, t) { seen.push(t); return {} },
   })
@@ -282,7 +299,7 @@ test('user mode 401 from Cotality is 502 "Cotality rejected the RP Data token"',
 test("client mode never calls tokens.accessToken", async () => {
   const tk = tokens()
   const seen: (string | undefined)[] = []
-  const c = client({ async suggestLocality(_q, t) { seen.push(t); return 1 } })
+  const c = client({ async suggestLocality(_q, t) { seen.push(t); return { localityId: 1, name: "Blacktown NSW 2148" } } })
   await route(
     { routeKey: "GET /listings", queryStringParameters: { suburb: "Blacktown" }, requestContext: authed() },
     deps(c, { tokens: tk }),
