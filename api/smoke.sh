@@ -39,8 +39,20 @@ check() { # name expected actual
 code=$(curl -s -o /dev/null -w '%{http_code}' "$API/listings?suburb=Blacktown")
 check "no token" 401 "$code"
 
-code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$API/listings?suburb=Glebe")
-check "unsupported suburb" 400 "$code"
+code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$API/listings?suburb=%3Cx%3E")
+check "malformed suburb" 400 "$code"
+
+if [ "$DATA_AUTH" != user ]; then
+  # Any suburb goes to Cotality as typed; the response names it as Cotality does.
+  body=$(curl -s -w '\n%{http_code}' -H "Authorization: Bearer $TOKEN" "$API/listings?suburb=glebe")
+  code=$(echo "$body" | tail -1)
+  place=$(echo "$body" | sed '$d' | python3 -c 'import sys,json; d=json.load(sys.stdin); print(d.get("suburb"), d.get("state"), len(d.get("listings",[])))' 2>/dev/null || echo error)
+  check "listings glebe ($place)" 200 "$code"
+  case "$place" in "Glebe "*) ;; *) echo "❌ listings glebe resolved to: $place"; fail=1 ;; esac
+
+  code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$API/listings?suburb=Xqzzyvillex")
+  check "unknown suburb" 404 "$code"
+fi
 
 for s in Blacktown "Quakers%20Hill" "Seven%20Hills"; do
   if [ "$DATA_AUTH" = user ]; then

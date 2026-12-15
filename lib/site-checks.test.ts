@@ -7,6 +7,7 @@ import {
   NSW_CADASTRE_LOTS,
   NSW_PLANNING,
   parseLot,
+  siteChecksCover,
   summarise,
   verdict,
   type Restriction,
@@ -155,4 +156,9 @@ test("fetchSiteChecks falls back to the point and marks failed layers unknown", 
   const layerCall = calls.find((c) => c.includes("Planning/Protection/MapServer/1/query"))!
   assert.match(layerCall, /geometryType=esriGeometryPoint/)
   assert.match(layerCall, /geometry=151.1856%2C-33.88/)
+})
+
+test("siteChecksCover only NSW, whose planning layers and Pattern Book these are", () => {
+  assert.equal(siteChecksCover("NSW"), true)
+  for (const state of ["VIC", "QLD", "ACT", "", "nsw "]) assert.equal(siteChecksCover(state), false, state)
 })
