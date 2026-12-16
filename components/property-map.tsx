@@ -14,20 +14,15 @@ import L from "leaflet"
 import MarkerClusterGroup from "react-leaflet-cluster"
 import { Crosshair, Layers, Locate, Plus, Minus } from "lucide-react"
 import { MAP_CENTER, planningZones, layerMeta, properties } from "@/lib/mock-data"
-import type { LiveListing, Property } from "@/lib/types"
+import type { LayerId, LiveListing, Property } from "@/lib/types"
 import { CotalityLogo } from "./cotality-legal"
 import { useN3X7 } from "@/lib/store"
 import { features } from "@/lib/config"
 import { formatPriceShort } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { PlanningOverlay } from "./planning-overlay"
+import { layerColors } from "@/lib/layer-colors"
 
-const layerColors: Record<string, string> = {
-  lmr: "#f2c98a",
-  tod: "#c39bd3",
-  development: "#c084fc",
-  constraints: "#f5c451",
-}
 
 const typeSvg: Record<Property["type"], string> = {
   house: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9 21v-6h6v6"/>',
@@ -74,7 +69,7 @@ function markerIcon(p: Property, active: boolean) {
   })
 }
 
-const LIVE_COLOR = "#4aa8ff"
+const LIVE_COLOR = layerColors.listings
 
 function liveMarkerIcon(l: LiveListing, active: boolean) {
   const label = l.price !== null ? formatPriceShort(l.price) : (l.method ?? "For sale")
@@ -226,8 +221,8 @@ function MapLegend({
                     backgroundColor:
                       l.id === "listings"
                         ? "transparent"
-                        : `${layerColors[l.id]}33`,
-                    border: `1.5px solid ${l.id === "listings" ? "#4aa8ff" : layerColors[l.id]}`,
+                        : `${layerColors[l.id as LayerId]}33`,
+                    border: `1.5px solid ${layerColors[l.id as LayerId]}`,
                   }}
                 />
                 {l.label}

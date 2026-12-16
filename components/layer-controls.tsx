@@ -7,14 +7,8 @@ import { useN3X7 } from "@/lib/store"
 import { Checkbox } from "@/components/ui/checkbox"
 import type { LayerId } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { layerColors as swatch } from "@/lib/layer-colors"
 
-const swatch: Record<string, string> = {
-  listings: "#4aa8ff",
-  lmr: "#f2c98a",
-  tod: "#c39bd3",
-  development: "#c084fc",
-  constraints: "#f5c451",
-}
 
 export function LayerControls({ className }: { className?: string }) {
   const { layers, toggleLayer } = useN3X7()
@@ -67,8 +61,8 @@ export function LayerControls({ className }: { className?: string }) {
                       <span
                         className="size-2.5 shrink-0 rounded-[3px]"
                         style={{
-                          backgroundColor: `${swatch[l.id]}33`,
-                          border: `1.5px solid ${swatch[l.id]}`,
+                          backgroundColor: `${swatch[l.id as LayerId]}33`,
+                          border: `1.5px solid ${swatch[l.id as LayerId]}`,
                         }}
                       />
                       {l.label}
