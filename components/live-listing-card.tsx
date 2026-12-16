@@ -1,13 +1,15 @@
 "use client"
 
-import { Bath, BedDouble, Bookmark, Car, LandPlot, MapPin } from "lucide-react"
+import { Bath, BedDouble, Bookmark, Car, LandPlot, MapPin, Ruler } from "lucide-react"
 import type { LiveListing } from "@/lib/types"
 import { useN3X7 } from "@/lib/store"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 export function LiveListingCard({ listing: l }: { listing: LiveListing }) {
-  const { openLive, isSaved, toggleSaveLive } = useN3X7()
+  const { openLive, isSaved, toggleSaveLive, liveFrontage } = useN3X7()
+  const f = liveFrontage[l.id]
+  const frontage = f?.status === "ok" ? f.value.frontage : null
   const saved = isSaved(l.id)
   return (
     <div className="glass overflow-hidden rounded-2xl">
@@ -26,6 +28,11 @@ export function LiveListingCard({ listing: l }: { listing: LiveListing }) {
           {l.baths !== null && <span className="flex items-center gap-1"><Bath className="size-3.5" />{l.baths}</span>}
           {l.parking !== null && <span className="flex items-center gap-1"><Car className="size-3.5" />{l.parking}</span>}
           {l.landSize !== null && <span className="flex items-center gap-1"><LandPlot className="size-3.5" />{l.landSize} m²</span>}
+          {frontage !== null ? (
+            <span className="flex items-center gap-1"><Ruler className="size-3.5" />{frontage} m front</span>
+          ) : f?.status === "loading" ? (
+            <span className="flex items-center gap-1 opacity-60"><Ruler className="size-3.5" />… m front</span>
+          ) : null}
         </div>
         {(l.agentName || l.agency) && (
           <p className="text-xs text-muted-foreground">

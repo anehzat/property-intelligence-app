@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Bath, BedDouble, Bookmark, Car, Info, LandPlot, Loader2, MapPin, Phone } from "lucide-react"
+import { Bath, BedDouble, Bookmark, Car, Info, LandPlot, Loader2, MapPin, Phone, Ruler } from "lucide-react"
 import { useN3X7 } from "@/lib/store"
 import { getIdToken } from "@/lib/auth"
 import { config, features } from "@/lib/config"
@@ -49,7 +49,9 @@ function PhoneLink({ label, name, phone }: { label: string; name: string | null;
 }
 
 export function LiveDrawer() {
-  const { selectedLive: l, closeLive, isSaved, toggleSaveLive, markRpDataUnlinked, rpdata } = useN3X7()
+  const { selectedLive: l, closeLive, isSaved, toggleSaveLive, markRpDataUnlinked, rpdata, liveFrontage } = useN3X7()
+  const lookup = l ? liveFrontage[l.id] : undefined
+  const front = lookup?.status === "ok" ? lookup.value : null
   const [campaign, setCampaign] = useState<CampaignState>({ status: "loading" })
   const clientAuth = rpdata === "skipped"
 
@@ -105,22 +107,39 @@ export function LiveDrawer() {
                 </p>
               </div>
 
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
                 <Tile icon={BedDouble} label="Beds" value={l.beds?.toString() ?? "—"} />
                 <Tile icon={Bath} label="Baths" value={l.baths?.toString() ?? "—"} />
                 <Tile icon={Car} label="Cars" value={l.parking?.toString() ?? "—"} />
                 <Tile icon={LandPlot} label="Land" value={l.landSize !== null ? `${l.landSize} m²` : "—"} />
+                <Tile
+                  icon={Ruler}
+                  label="Frontage"
+                  value={front?.frontage != null ? `≈ ${front.frontage} m` : lookup?.status === "loading" ? "…" : "—"}
+                />
               </div>
 
               <div className="flex items-start gap-2 rounded-xl border border-border p-3 text-xs text-muted-foreground">
                 <Info className="mt-px size-3.5 shrink-0" />
-                {features.score
-                  ? "Not scored yet. N3X7 score, frontage and LMR/TOD flags aren't available for live listings."
-                  : "Frontage and LMR/TOD flags aren't available for live listings yet."}
+                <div className="space-y-1">
+                  <p>
+                    {features.score
+                      ? "Not scored yet. N3X7 score and LMR/TOD flags aren't available for live listings."
+                      : "LMR/TOD flags aren't available for live listings yet."}
+                  </p>
+                  {front?.frontage != null && (
+                    <>
+                      <p>Estimated from NSW cadastre lot and road boundaries.</p>
+                      {front.otherStreetEdges.map((n, i) => (
+                        <p key={i}>Also {n} m to another road</p>
+                      ))}
+                    </>
+                  )}
+                </div>
               </div>
 
               {siteChecksCover(l.state) ? (
-                <BuildablePatterns lot={{ landSize: l.landSize, frontage: null }} at={{ lat: l.lat, lng: l.lng }} />
+                <BuildablePatterns lot={{ landSize: l.landSize, frontage: front?.frontage ?? null }} at={{ lat: l.lat, lng: l.lng }} />
               ) : (
                 <BuildablePatternsNswOnly state={l.state} />
               )}
