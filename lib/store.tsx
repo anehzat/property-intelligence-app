@@ -21,6 +21,7 @@ import type {
 import { defaultFilters, filterProperties, type Filters } from "./search"
 import { loadJSON, saveJSON } from "./persist"
 import { filterByFrontage, frontageApplies, frontageFor, type FrontageLookup } from "./frontage"
+import { filterByStation } from "./stations"
 import { config } from "./config"
 import { connectErrorKey, isRpStatus, redirectUriFor, rpdataEnabled, rpdataUrl, RPDATA_SKIP_KEY, shouldLoadLive } from "./rpdata"
 import type { RpErrorKey } from "./rpdata"
@@ -104,10 +105,15 @@ interface N3X7State {
   liveFrontage: Record<string, FrontageLookup>
   liveMinFrontage: number
   setLiveMinFrontage: (n: number) => void
-  /** The loaded page narrowed by liveMinFrontage; drives the list and the map markers. */
+  /** Max straight-line distance to a station in metres; 0 is Any. Set by each search-bar search. */
+  liveNearStationM: number
+  setLiveNearStationM: (m: number) => void
+  /** The loaded page narrowed by liveMinFrontage then liveNearStationM; drives the list and the map markers. */
   visibleLive: LiveListing[]
   /** Listings hidden by the frontage filter because their frontage isn't known. */
   liveHiddenUnknown: number
+  /** Listings hidden by the station filter because they have no NSW station (outside NSW, no coordinates). */
+  liveHiddenNoStation: number
   selectedLive: LiveListing | null
   openLive: (l: LiveListing) => void
   closeLive: () => void
@@ -162,6 +168,7 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
   const [selectedLive, setSelectedLive] = useState<LiveListing | null>(null)
   const [liveFrontage, setLiveFrontage] = useState<Record<string, FrontageLookup>>({})
   const [liveMinFrontage, setLiveMinFrontage] = useState(0)
+  const [liveNearStationM, setLiveNearStationM] = useState(0)
   const [savedLive, setSavedLive] = useState<Record<string, LiveListing>>({})
   const [rpdata, setRpdata] = useState<RpDataState>("unknown")
   const [rpUsername, setRpUsername] = useState<string | null>(null)
@@ -454,10 +461,12 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
     [filters],
   )
 
-  const liveFiltered = useMemo(
-    () => filterByFrontage(live.listings, liveFrontage, liveMinFrontage),
-    [live.listings, liveFrontage, liveMinFrontage],
-  )
+  // Not reset with the suburb (unlike frontage): the search bar sets it together with the suburb.
+  const liveFiltered = useMemo(() => {
+    const byFrontage = filterByFrontage(live.listings, liveFrontage, liveMinFrontage)
+    const byStation = filterByStation(byFrontage.visible, liveNearStationM)
+    return { visible: byStation.visible, hiddenUnknown: byFrontage.hiddenUnknown, hiddenNoStation: byStation.hiddenNoStation }
+  }, [live.listings, liveFrontage, liveMinFrontage, liveNearStationM])
 
   const value = useMemo<N3X7State>(
     () => ({
@@ -498,8 +507,11 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
       liveFrontage,
       liveMinFrontage,
       setLiveMinFrontage,
+      liveNearStationM,
+      setLiveNearStationM,
       visibleLive: liveFiltered.visible,
       liveHiddenUnknown: liveFiltered.hiddenUnknown,
+      liveHiddenNoStation: liveFiltered.hiddenNoStation,
       selectedLive,
       openLive,
       closeLive,
@@ -547,6 +559,7 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
       live,
       liveFrontage,
       liveMinFrontage,
+      liveNearStationM,
       liveFiltered,
       selectedLive,
       openLive,

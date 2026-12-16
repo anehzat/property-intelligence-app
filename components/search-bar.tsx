@@ -7,14 +7,14 @@ import { useN3X7 } from "@/lib/store"
 import { exampleSearches, suburbs } from "@/lib/mock-data"
 import { features } from "@/lib/config"
 import { LIVE_SUBURBS } from "@/lib/live"
-import { noMatchMessage, routeSearch } from "@/lib/search-route"
+import { NEED_SUBURB_MESSAGE, noMatchMessage, routeSearch } from "@/lib/search-route"
 import { cn } from "@/lib/utils"
 
 // With the demo and the analyst hidden, suggest a few suburbs to search on Cotality
 const suggestions: readonly string[] = features.ai || features.demo ? exampleSearches : LIVE_SUBURBS
 
 export function SearchBar() {
-  const { query, setQuery, askAi, setFilters, setDataSource, setLiveQuery } = useN3X7()
+  const { query, setQuery, askAi, setFilters, setDataSource, setLiveQuery, setLiveNearStationM } = useN3X7()
   const [open, setOpen] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   // Enter pressed while an IME (e.g. Vietnamese Telex) is still composing a word
@@ -34,12 +34,16 @@ export function SearchBar() {
       // Any suburb switches Discover to live Cotality listings
       setDataSource("live")
       setLiveQuery({ suburb: route.suburb })
+      // Every search sets the station radius, so a plain suburb search clears it
+      setLiveNearStationM(route.nearStationM)
       if (pathname !== "/") router.push("/")
     } else if (route.kind === "demo") {
       // Searches naming a known demo suburb drive the Discover filters
       setDataSource("demo")
       setFilters(route.patch)
       if (pathname !== "/") router.push("/")
+    } else if (route.kind === "need-suburb") {
+      setNotice(NEED_SUBURB_MESSAGE)
     } else if (route.kind === "ai") {
       askAi(q)
       router.push("/analyst")
