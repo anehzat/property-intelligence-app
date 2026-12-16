@@ -121,20 +121,21 @@ export function LiveDrawer() {
                 />
               </div>
 
-              <div className="flex items-start gap-3 rounded-xl border border-border p-3">
-                <TrainFront className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                <div className="min-w-0 space-y-0.5">
-                  <p className="text-[11px] text-muted-foreground">Nearest station</p>
-                  <p className="text-sm font-semibold text-foreground">
-                    {station ? `${station.name} · ${formatDistance(station.distanceM)}` : "—"}
-                  </p>
-                  {station && (
+              {/* Outside NSW (or without coordinates) there's no station to show */}
+              {station && (
+                <div className="flex items-start gap-3 rounded-xl border border-border p-3">
+                  <TrainFront className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="text-[11px] text-muted-foreground">Nearest station</p>
+                    <p className="text-sm font-semibold text-foreground">
+                      {station.name} · {formatDistance(station.distanceM)}
+                    </p>
                     <p className="text-[11px] text-muted-foreground">
                       Straight-line distance to the nearest train or metro station (NSW Spatial Services).
                     </p>
-                  )}
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="flex items-start gap-2 rounded-xl border border-border p-3 text-xs text-muted-foreground">
                 <Info className="mt-px size-3.5 shrink-0" />

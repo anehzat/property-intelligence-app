@@ -69,3 +69,35 @@ test("routeSearch carries the radius and asks for a suburb when there is none", 
   assert.deepEqual(routeSearch("near metro", demo, live), { kind: "need-suburb" })
   assert.equal(NEED_SUBURB_MESSAGE, 'Add a suburb, e.g. "Blacktown near station".')
 })
+
+test("parseLiveSearch: a frontage number is not the station radius", () => {
+  assert.deepEqual(parseLiveSearch("Marrickville TOD with 20m frontage"), { suburb: "Marrickville", nearStationM: 400 })
+  assert.deepEqual(parseLiveSearch("Blacktown near station 15m frontage"), { suburb: "Blacktown", nearStationM: 800 })
+  assert.equal(parseLiveSearch("Blacktown 3m near station").nearStationM, 800)
+  assert.equal(parseLiveSearch("within 0.1m of station Blacktown").nearStationM, 800)
+})
+
+test("parseLiveSearch: natural English station phrasings", () => {
+  for (const q of [
+    "Blacktown near train station",
+    "Blacktown near metro station",
+    "Blacktown near railway station",
+    "Blacktown near stations",
+    "Blacktown walking distance to station",
+    "Blacktown near the train",
+  ]) {
+    assert.deepEqual(parseLiveSearch(q), { suburb: "Blacktown", nearStationM: 800 }, q)
+  }
+})
+
+test("parseLiveSearch: common Vietnamese station phrasings", () => {
+  for (const q of ["Blacktown gần nhà ga", "Blacktown gần ga tàu", "Blacktown gần trạm metro", "Blacktown gần tàu", "Blacktown quanh trạm tàu"]) {
+    assert.deepEqual(parseLiveSearch(q), { suburb: "Blacktown", nearStationM: 800 }, q)
+  }
+})
+
+test("parseLiveSearch: punctuation and thousands separators", () => {
+  assert.deepEqual(parseLiveSearch("Blacktown, near station"), { suburb: "Blacktown", nearStationM: 800 })
+  assert.deepEqual(parseLiveSearch("Blacktown near station."), { suburb: "Blacktown", nearStationM: 800 })
+  assert.deepEqual(parseLiveSearch("Blacktown within 1,000m of station"), { suburb: "Blacktown", nearStationM: 1000 })
+})
