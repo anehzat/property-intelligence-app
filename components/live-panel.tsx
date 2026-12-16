@@ -5,6 +5,7 @@ import { Info, Loader2, Search, TrendingUp } from "lucide-react"
 import { useN3X7 } from "@/lib/store"
 import { LIVE_TYPES, landAreaOptions, liveSuburbQuery } from "@/lib/live"
 import { frontageOptions } from "@/lib/search"
+import { formatDistance, nearStationOptions } from "@/lib/stations"
 import { LiveListingCard } from "./live-listing-card"
 import { SourceSwitch } from "./source-switch"
 import { CotalityDisclaimers, CotalityLogo } from "./cotality-legal"
@@ -13,8 +14,22 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 export function LivePanel() {
-  const { liveQuery: q, setLiveQuery, live, visibleLive, liveHiddenUnknown, liveMinFrontage, setLiveMinFrontage } =
-    useN3X7()
+  const {
+    liveQuery: q,
+    setLiveQuery,
+    live,
+    visibleLive,
+    liveHiddenUnknown,
+    liveHiddenNoStation,
+    liveMinFrontage,
+    setLiveMinFrontage,
+    liveNearStationM,
+    setLiveNearStationM,
+  } = useN3X7()
+  // A radius typed in the search ("within 500m of station") joins the fixed choices
+  const stationChoices = nearStationOptions.includes(liveNearStationM)
+    ? nearStationOptions
+    : [...nearStationOptions, liveNearStationM].sort((a, b) => a - b)
   const toggleType = (id: string) =>
     setLiveQuery({ types: q.types.includes(id) ? q.types.filter((t) => t !== id) : [...q.types, id] })
 
@@ -79,11 +94,24 @@ export function LivePanel() {
               ))}
             </select>
           </label>
+          <label className="flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 text-xs text-muted-foreground">
+            Near station
+            <select
+              value={liveNearStationM}
+              onChange={(e) => setLiveNearStationM(Number(e.target.value))}
+              className="bg-transparent py-0.5 font-medium text-foreground outline-none"
+              aria-label="Maximum distance to a station"
+            >
+              {stationChoices.map((n) => (
+                <option key={n} value={n} className="bg-popover">{n === 0 ? "Any" : formatDistance(n)}</option>
+              ))}
+            </select>
+          </label>
         </div>
 
         <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
           <Info className="mt-px size-3 shrink-0" />
-          Any Australian suburb Cotality knows. Frontage is estimated from NSW cadastre (NSW only). TOD flags aren&apos;t available yet.
+          Any Australian suburb Cotality knows. Frontage is estimated from NSW cadastre (NSW only). Station distance is straight-line, NSW train and metro stations. TOD flags aren&apos;t available yet.
         </p>
       </div>
 
@@ -112,6 +140,9 @@ export function LivePanel() {
             <>
               {liveHiddenUnknown > 0 && (
                 <p className="text-xs text-muted-foreground">{liveHiddenUnknown} hidden: frontage unknown</p>
+              )}
+              {liveHiddenNoStation > 0 && (
+                <p className="text-xs text-muted-foreground">{liveHiddenNoStation} hidden: no NSW station distance</p>
               )}
               {/* The frontage filter only narrows this page, so paging stays available when it hides everything. */}
               {visibleLive.length === 0 ? (
