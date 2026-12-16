@@ -1,5 +1,12 @@
 // Estimated street frontage for a lot, from NSW cadastre Lot and Road polygons.
 // Cotality's own frontage field is 0 outside SA, so Live listings use this instead.
+import type { LiveListing } from "./types"
+
+// NSW Spatial Services parcel theme: layer 8 is Lot, layer 6 is Road. It allows CORS.
+export const NSW_PARCELS =
+  "https://portal.spatial.nsw.gov.au/server/rest/services/NSW_Land_Parcel_Property_Theme/FeatureServer"
+const ENVELOPE_DEG = 0.0005
+const MAX_IN_FLIGHT = 4
 
 /** Esri polygon rings, each point [lng, lat]; the first ring is the outer one. */
 export type Rings = number[][][]
@@ -95,4 +102,77 @@ export function computeFrontage(lat: number, lng: number, lots: Rings[], roads: 
   const sorted = runs.map(round1).sort((a, b) => b - a)
   if (!sorted.length) return none
   return { frontage: sorted[0], otherStreetEdges: sorted.slice(1).filter((r) => r >= MIN_OTHER_M) }
+}
+
+export function parcelQueryUrl(layer: 6 | 8, lat: number, lng: number): string {
+  const d = ENVELOPE_DEG
+  const r = (n: number) => Number(n.toFixed(7))
+  const params = new URLSearchParams({
+    geometry: [r(lng - d), r(lat - d), r(lng + d), r(lat + d)].join(","),
+    geometryType: "esriGeometryEnvelope",
+    inSR: "4326",
+    spatialRel: "esriSpatialRelIntersects",
+    // A field that exists on both layers; "objectid" makes the Road layer answer 400.
+    outFields: "cadid",
+    returnGeometry: "true",
+    outSR: "4326",
+    geometryPrecision: "7",
+    f: "json",
+  })
+  return `${NSW_PARCELS}/${layer}/query?${params}`
+}
+
+/** NSW houses and development sites; apartments sit on a shared strata lot. */
+export function frontageApplies(l: Pick<LiveListing, "state" | "type">): boolean {
+  return l.state === "NSW" && (l.type === "house" || l.type === "development")
+}
+
+async function queryRings(layer: 6 | 8, lat: number, lng: number, fetchFn: typeof fetch): Promise<Rings[]> {
+  const r = await fetchFn(parcelQueryUrl(layer, lat, lng))
+  if (!r.ok) throw new Error(`NSW parcels layer ${layer} responded ${r.status}`)
+  const j = (await r.json()) as { features?: { geometry?: { rings?: Rings } }[]; error?: unknown }
+  if (j.error || !Array.isArray(j.features)) throw new Error(`NSW parcels layer ${layer} returned an error`)
+  return j.features.flatMap((f) => (f.geometry?.rings?.length ? [f.geometry.rings] : []))
+}
+
+/** Looks up the lot and nearby roads; throws when either layer can't be read, so a failure isn't taken as "no frontage". */
+export async function fetchFrontage(lat: number, lng: number, fetchFn: typeof fetch = fetch): Promise<Frontage> {
+  const [lots, roads] = await Promise.all([queryRings(8, lat, lng, fetchFn), queryRings(6, lat, lng, fetchFn)])
+  return computeFrontage(lat, lng, lots, roads)
+}
+
+let fetchImpl: typeof fetch = (...args) => fetch(...args)
+const cache = new Map<string, Promise<Frontage>>()
+let inFlight = 0
+const waiting: (() => void)[] = []
+
+async function limited<T>(job: () => Promise<T>): Promise<T> {
+  // A finishing job hands its slot straight to the next waiter, so the count never exceeds the cap.
+  if (inFlight >= MAX_IN_FLIGHT) await new Promise<void>((resolve) => waiting.push(resolve))
+  else inFlight++
+  try {
+    return await job()
+  } finally {
+    const next = waiting.shift()
+    if (next) next()
+    else inFlight--
+  }
+}
+
+/** fetchFrontage, remembered per location for the session, at most 4 at once; a failed lookup is dropped so it can be retried. */
+export function frontageFor(lat: number, lng: number): Promise<Frontage> {
+  const id = `${lat.toFixed(6)},${lng.toFixed(6)}`
+  let p = cache.get(id)
+  if (!p) {
+    p = limited(() => fetchFrontage(lat, lng, fetchImpl))
+    p.catch(() => cache.delete(id))
+    cache.set(id, p)
+  }
+  return p
+}
+
+/** Test hook: swaps the fetch used by frontageFor and clears its cache. */
+export function __setFrontageFetch(fn: typeof fetch): void {
+  fetchImpl = fn
+  cache.clear()
 }

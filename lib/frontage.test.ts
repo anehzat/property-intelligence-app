@@ -1,6 +1,14 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { computeFrontage } from "./frontage.ts"
+import {
+  __setFrontageFetch,
+  computeFrontage,
+  fetchFrontage,
+  frontageApplies,
+  frontageFor,
+  NSW_PARCELS,
+  parcelQueryUrl,
+} from "./frontage.ts"
 
 // Fixtures are drawn in metres around a fixed origin, then converted to [lng, lat].
 const LAT0 = -33.78
@@ -79,4 +87,70 @@ test("battle-axe handle reports the handle width", () => {
   const battleAxe: Pt[] = [[0, 0], [0, 30], [-10, 30], [-10, 50], [20, 50], [20, 30], [3.5, 30], [3.5, 0]]
   const front = [rect(-20, 0, 0, 30), rect(3.5, 0, 25, 30)]
   assert.deepEqual(run([5, 40], [battleAxe, ...front], [frontRoad]), { frontage: 3.5, otherStreetEdges: [] })
+})
+
+test("parcelQueryUrl asks for lot or road polygons in a small WGS84 envelope", () => {
+  const url = new URL(parcelQueryUrl(8, -33.78, 150.9))
+  assert.equal(`${url.origin}${url.pathname}`, `${NSW_PARCELS}/8/query`)
+  const q = url.searchParams
+  assert.equal(q.get("geometry"), "150.8995,-33.7805,150.9005,-33.7795")
+  assert.equal(q.get("geometryType"), "esriGeometryEnvelope")
+  assert.equal(q.get("outFields"), "cadid")
+  assert.equal(q.get("inSR"), "4326")
+  assert.equal(q.get("outSR"), "4326")
+  assert.equal(q.get("returnGeometry"), "true")
+  assert.equal(new URL(parcelQueryUrl(6, -33.78, 150.9)).pathname.endsWith("/6/query"), true)
+})
+
+test("frontageApplies only for NSW houses and development sites", () => {
+  assert.equal(frontageApplies({ state: "NSW", type: "house" }), true)
+  assert.equal(frontageApplies({ state: "NSW", type: "development" }), true)
+  assert.equal(frontageApplies({ state: "NSW", type: "apartment" }), false)
+  assert.equal(frontageApplies({ state: "SA", type: "house" }), false)
+})
+
+const features = (pts: Pt[][]) => ({ features: pts.map((p) => ({ attributes: { cadid: 1 }, geometry: { rings: ring(p) } })) })
+const fakeFetch = (road: unknown = features([frontRoad])) => {
+  const urls: string[] = []
+  const fn = (async (input: string | URL) => {
+    const url = String(input)
+    urls.push(url)
+    return new Response(JSON.stringify(url.includes("/8/query") ? features([midLot, neighbour]) : road))
+  }) as typeof fetch
+  return { fn, urls }
+}
+
+test("fetchFrontage combines lot and road layers", async () => {
+  const { lat, lng } = at([7.5, 20])
+  const { fn, urls } = fakeFetch()
+  assert.deepEqual(await fetchFrontage(lat, lng, fn), { frontage: 15, otherStreetEdges: [] })
+  assert.equal(urls.length, 2)
+})
+
+test("fetchFrontage throws when a layer answers with an ArcGIS error", async () => {
+  const { lat, lng } = at([7.5, 20])
+  await assert.rejects(fetchFrontage(lat, lng, fakeFetch({ error: { code: 400 } }).fn))
+})
+
+test("fetchFrontage throws on an HTTP error", async () => {
+  const { lat, lng } = at([7.5, 20])
+  const fn = (async () => new Response("busy", { status: 503 })) as typeof fetch
+  await assert.rejects(fetchFrontage(lat, lng, fn))
+})
+
+test("frontageFor drops a failed lookup so the next call retries", async () => {
+  const { lat, lng } = at([7.5, 20])
+  const good = fakeFetch()
+  let calls = 0
+  __setFrontageFetch((async (input: string | URL, init?: RequestInit) => {
+    calls++
+    if (calls <= 2) throw new TypeError("network down")
+    return good.fn(input, init)
+  }) as typeof fetch)
+  await assert.rejects(frontageFor(lat, lng))
+  assert.deepEqual(await frontageFor(lat, lng), { frontage: 15, otherStreetEdges: [] })
+  assert.equal(calls, 4)
+  // A successful lookup is cached: no more requests.
+  await frontageFor(lat, lng)
+  assert.equal(calls, 4)
 })
