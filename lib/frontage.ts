@@ -176,3 +176,26 @@ export function __setFrontageFetch(fn: typeof fetch): void {
   fetchImpl = fn
   cache.clear()
 }
+
+export type FrontageLookup = { status: "loading" } | { status: "ok"; value: Frontage } | { status: "error" }
+
+/**
+ * Narrows a loaded page to listings with a known frontage of at least `min` metres.
+ * With a filter on, listings whose frontage is loading, failed or unknown are hidden and counted.
+ */
+export function filterByFrontage<T extends { id: string }>(
+  listings: T[],
+  lookups: Record<string, FrontageLookup>,
+  min: number,
+): { visible: T[]; hiddenUnknown: number } {
+  if (min <= 0) return { visible: listings, hiddenUnknown: 0 }
+  const visible: T[] = []
+  let hiddenUnknown = 0
+  for (const l of listings) {
+    const f = lookups[l.id]
+    const value = f?.status === "ok" ? f.value.frontage : null
+    if (value === null) hiddenUnknown++
+    else if (value >= min) visible.push(l)
+  }
+  return { visible, hiddenUnknown }
+}

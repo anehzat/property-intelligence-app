@@ -5,7 +5,9 @@ import {
   computeFrontage,
   fetchFrontage,
   frontageApplies,
+  filterByFrontage,
   frontageFor,
+  type FrontageLookup,
   NSW_PARCELS,
   parcelQueryUrl,
 } from "./frontage.ts"
@@ -153,4 +155,33 @@ test("frontageFor drops a failed lookup so the next call retries", async () => {
   // A successful lookup is cached: no more requests.
   await frontageFor(lat, lng)
   assert.equal(calls, 4)
+})
+
+const ok = (frontage: number | null): FrontageLookup => ({ status: "ok", value: { frontage, otherStreetEdges: [] } })
+const ids = (r: { visible: { id: string }[] }) => r.visible.map((l) => l.id)
+
+test("filterByFrontage with min 0 keeps every listing", () => {
+  const listings = [{ id: "a" }, { id: "b" }]
+  const r = filterByFrontage(listings, { a: { status: "loading" } }, 0)
+  assert.deepEqual(ids(r), ["a", "b"])
+  assert.equal(r.hiddenUnknown, 0)
+})
+
+test("filterByFrontage keeps known frontages at or above min", () => {
+  const r = filterByFrontage([{ id: "a" }, { id: "b" }, { id: "c" }], { a: ok(20), b: ok(19.9), c: ok(25) }, 20)
+  assert.deepEqual(ids(r), ["a", "c"])
+  assert.equal(r.hiddenUnknown, 0)
+})
+
+test("filterByFrontage counts loading, error, null and missing as unknown", () => {
+  const lookups: Record<string, FrontageLookup> = { a: { status: "loading" }, b: { status: "error" }, c: ok(null) }
+  const r = filterByFrontage([{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }], lookups, 10)
+  assert.deepEqual(ids(r), [])
+  assert.equal(r.hiddenUnknown, 4)
+})
+
+test("filterByFrontage ignores lookups for listings not in the list", () => {
+  const r = filterByFrontage([{ id: "a" }], { a: ok(12), old: ok(30), stale: { status: "error" } }, 10)
+  assert.deepEqual(ids(r), ["a"])
+  assert.equal(r.hiddenUnknown, 0)
 })
