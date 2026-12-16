@@ -7,6 +7,9 @@ export const NSW_PARCELS =
   "https://portal.spatial.nsw.gov.au/server/rest/services/NSW_Land_Parcel_Property_Theme/FeatureServer"
 const ENVELOPE_DEG = 0.0005
 const MAX_IN_FLIGHT = 4
+const REQUEST_TIMEOUT_MS = 8000
+// About 20 m around the lot when looking for its roads.
+const ROAD_MARGIN_DEG = 0.0002
 
 /** Esri polygon rings, each point [lng, lat]; the first ring is the outer one. */
 export type Rings = number[][][]
@@ -21,6 +24,8 @@ export interface Frontage {
 const MIN_EDGE_M = 0.5
 const PROBE_M = 1.5
 const MAX_TURN_DEG = 25
+// A run also ends once it has turned this far in total, so a rounded corner splits into its two streets.
+const MAX_RUN_TURN_DEG = 45
 const MIN_OTHER_M = 3
 
 type XY = [number, number]
@@ -85,16 +90,21 @@ export function computeFrontage(lat: number, lng: number, lots: Rings[], roads: 
     if (edges.length) runs.push(edges.reduce((s, e) => s + e.len, 0))
   } else {
     // Start just after a non-street edge so a run crossing the ring's start isn't split or counted twice.
+    const turn = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180)
     let prev: (typeof edges)[number] | null = null
+    let runStart = 0
     for (let k = 1; k <= edges.length; k++) {
       const e = edges[(firstGap + k) % edges.length]
       if (!e.street) {
         prev = null
         continue
       }
-      const turn = prev ? Math.abs(((e.bearing - prev.bearing + 540) % 360) - 180) : Infinity
-      if (prev && turn < MAX_TURN_DEG) runs[runs.length - 1] += e.len
-      else runs.push(e.len)
+      if (prev && turn(e.bearing, prev.bearing) < MAX_TURN_DEG && turn(e.bearing, runStart) <= MAX_RUN_TURN_DEG) {
+        runs[runs.length - 1] += e.len
+      } else {
+        runs.push(e.len)
+        runStart = e.bearing
+      }
       prev = e
     }
   }
@@ -104,11 +114,16 @@ export function computeFrontage(lat: number, lng: number, lots: Rings[], roads: 
   return { frontage: sorted[0], otherStreetEdges: sorted.slice(1).filter((r) => r >= MIN_OTHER_M) }
 }
 
-export function parcelQueryUrl(layer: 6 | 8, lat: number, lng: number): string {
+/** [xmin, ymin, xmax, ymax] in degrees. */
+type Bbox = [number, number, number, number]
+
+/** Polygons of one layer in a WGS84 envelope: by default a small box around the point. */
+export function parcelQueryUrl(layer: 6 | 8, lat: number, lng: number, bbox?: Bbox): string {
   const d = ENVELOPE_DEG
   const r = (n: number) => Number(n.toFixed(7))
+  const box = bbox ?? [lng - d, lat - d, lng + d, lat + d]
   const params = new URLSearchParams({
-    geometry: [r(lng - d), r(lat - d), r(lng + d), r(lat + d)].join(","),
+    geometry: box.map(r).join(","),
     geometryType: "esriGeometryEnvelope",
     inSR: "4326",
     spatialRel: "esriSpatialRelIntersects",
@@ -127,8 +142,9 @@ export function frontageApplies(l: Pick<LiveListing, "state" | "type">): boolean
   return l.state === "NSW" && (l.type === "house" || l.type === "development")
 }
 
-async function queryRings(layer: 6 | 8, lat: number, lng: number, fetchFn: typeof fetch): Promise<Rings[]> {
-  const r = await fetchFn(parcelQueryUrl(layer, lat, lng))
+async function queryRings(url: string, layer: 6 | 8, fetchFn: typeof fetch, timeoutMs: number): Promise<Rings[]> {
+  // A hung request becomes an error, which frees its slot and lets the cache drop it.
+  const r = await fetchFn(url, { signal: AbortSignal.timeout(timeoutMs) })
   if (!r.ok) throw new Error(`NSW parcels layer ${layer} responded ${r.status}`)
   const j = (await r.json()) as { features?: { geometry?: { rings?: Rings } }[]; error?: unknown }
   if (j.error || !Array.isArray(j.features)) throw new Error(`NSW parcels layer ${layer} returned an error`)
@@ -136,9 +152,22 @@ async function queryRings(layer: 6 | 8, lat: number, lng: number, fetchFn: typeo
 }
 
 /** Looks up the lot and nearby roads; throws when either layer can't be read, so a failure isn't taken as "no frontage". */
-export async function fetchFrontage(lat: number, lng: number, fetchFn: typeof fetch = fetch): Promise<Frontage> {
-  const [lots, roads] = await Promise.all([queryRings(8, lat, lng, fetchFn), queryRings(6, lat, lng, fetchFn)])
-  return computeFrontage(lat, lng, lots, roads)
+export async function fetchFrontage(
+  lat: number,
+  lng: number,
+  fetchFn: typeof fetch = fetch,
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): Promise<Frontage> {
+  const lots = await queryRings(parcelQueryUrl(8, lat, lng), 8, fetchFn, timeoutMs)
+  const lot = lots.find((l) => l[0] && inside([lng, lat], l[0] as XY[]))
+  if (!lot) return { frontage: null, otherStreetEdges: [] }
+  // Roads around the whole lot: a deep site's road can be far from its listing point.
+  const xs = lot[0].map((p) => p[0])
+  const ys = lot[0].map((p) => p[1])
+  const m = ROAD_MARGIN_DEG
+  const bbox: Bbox = [Math.min(...xs) - m, Math.min(...ys) - m, Math.max(...xs) + m, Math.max(...ys) + m]
+  const roads = await queryRings(parcelQueryUrl(6, lat, lng, bbox), 6, fetchFn, timeoutMs)
+  return computeFrontage(lat, lng, [lot], roads)
 }
 
 let fetchImpl: typeof fetch = (...args) => fetch(...args)
@@ -153,7 +182,8 @@ async function limited<T>(job: () => Promise<T>): Promise<T> {
   try {
     return await job()
   } finally {
-    const next = waiting.shift()
+    // Newest first: after paging, the current page's lookups run before an old page's.
+    const next = waiting.pop()
     if (next) next()
     else inFlight--
   }

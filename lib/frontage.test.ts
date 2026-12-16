@@ -146,15 +146,16 @@ test("frontageFor drops a failed lookup so the next call retries", async () => {
   let calls = 0
   __setFrontageFetch((async (input: string | URL, init?: RequestInit) => {
     calls++
-    if (calls <= 2) throw new TypeError("network down")
+    if (calls === 1) throw new TypeError("network down")
     return good.fn(input, init)
   }) as typeof fetch)
   await assert.rejects(frontageFor(lat, lng))
   assert.deepEqual(await frontageFor(lat, lng), { frontage: 15, otherStreetEdges: [] })
-  assert.equal(calls, 4)
+  // 1 failed lot request, then a lot and a road request.
+  assert.equal(calls, 3)
   // A successful lookup is cached: no more requests.
   await frontageFor(lat, lng)
-  assert.equal(calls, 4)
+  assert.equal(calls, 3)
 })
 
 const ok = (frontage: number | null): FrontageLookup => ({ status: "ok", value: { frontage, otherStreetEdges: [] } })
@@ -184,4 +185,85 @@ test("filterByFrontage ignores lookups for listings not in the list", () => {
   const r = filterByFrontage([{ id: "a" }], { a: ok(12), old: ok(30), stale: { status: "error" } }, 10)
   assert.deepEqual(ids(r), ["a"])
   assert.equal(r.hiddenUnknown, 0)
+})
+
+// --- Final review fixes ---
+
+test("rounded corner lot splits its street edges instead of summing them", () => {
+  const arc: Pt[] = []
+  for (let k = 0; k <= 6; k++) {
+    const a = ((180 + 15 * k) * Math.PI) / 180
+    arc.push([6 + 6 * Math.cos(a), 6 + 6 * Math.sin(a)])
+  }
+  // Counter-clockwise: front edge, east side, back, west side street, then the corner arc back to the start.
+  const lot: Pt[] = [[6, 0], [15, 0], [15, 30], [0, 30], ...arc.slice(0, -1)]
+  const roads = [frontRoad, rect(-20, -20, 0, 60), rect(-20, -20, 6, 6)]
+  assert.deepEqual(run([7.5, 15], [lot], roads), { frontage: 28.7, otherStreetEdges: [13.7] })
+})
+
+test("fetchFrontage times out a request that never answers", async () => {
+  const { lat, lng } = at([7.5, 20])
+  const hang = ((_: string | URL, init?: RequestInit) =>
+    new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(init.signal!.reason))
+    })) as typeof fetch
+  const started = Date.now()
+  await assert.rejects(fetchFrontage(lat, lng, hang, 50))
+  assert.ok(Date.now() - started < 1000)
+})
+
+test("fetchFrontage looks for roads around the whole lot, not only near the point", async () => {
+  // A deep 30 x 200 m site whose listing point is at its centre; the road is 100 m away.
+  const deepLot = rect(0, -100, 30, 100)
+  const farRoad = rect(-50, -130, 80, -100)
+  const envelopeOf = (url: string) => new URL(url).searchParams.get("geometry")!.split(",").map(Number)
+  const fn = (async (input: string | URL) => {
+    const url = String(input)
+    if (url.includes("/8/query")) return new Response(JSON.stringify(features([deepLot])))
+    const [xmin, ymin, xmax, ymax] = envelopeOf(url)
+    const pts = toDeg(farRoad)
+    const xs = pts.map((q) => q[0])
+    const ys = pts.map((q) => q[1])
+    const hits = Math.min(...xs) <= xmax && Math.max(...xs) >= xmin && Math.min(...ys) <= ymax && Math.max(...ys) >= ymin
+    return new Response(JSON.stringify(hits ? features([farRoad]) : { features: [] }))
+  }) as typeof fetch
+  const { lat, lng } = at([15, 0])
+  assert.deepEqual(await fetchFrontage(lat, lng, fn), { frontage: 30, otherStreetEdges: [] })
+})
+
+test("frontageFor runs at most 4 lookups at once and starts the newest waiting one first", async () => {
+  const pending: { url: string; resolve: () => void }[] = []
+  let running = 0
+  let maxRunning = 0
+  __setFrontageFetch(((input: string | URL) => {
+    running++
+    maxRunning = Math.max(maxRunning, running)
+    return new Promise<Response>((resolve) => {
+      pending.push({
+        url: String(input),
+        resolve: () => {
+          running--
+          resolve(new Response(JSON.stringify({ features: [] })))
+        },
+      })
+    })
+  }) as typeof fetch)
+  const tick = () => new Promise((r) => setTimeout(r, 0))
+  const lookups = [0, 1, 2, 3, 4, 5].map((i) => frontageFor(-33 - i / 100, 151))
+  await tick()
+  // 4 lookups started, each asking for its lot first.
+  assert.equal(pending.length, 4)
+  // Finish the first lookup's lot request; its road request and the next waiting lookup follow.
+  pending.shift()!.resolve()
+  await tick()
+  await tick()
+  const lotUrls = pending.filter((p) => p.url.includes("/8/query")).map((p) => new URL(p.url).searchParams.get("geometry"))
+  assert.ok(lotUrls.some((g) => g!.includes("-33.05")), "newest waiting lookup (i = 5) should start before i = 4")
+  while (pending.length) {
+    pending.shift()!.resolve()
+    await tick()
+    await tick()
+  }
+  await Promise.all(lookups)
+  assert.ok(maxRunning <= 4, `max in flight ${maxRunning}`)
 })
