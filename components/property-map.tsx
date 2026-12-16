@@ -268,6 +268,7 @@ export default function PropertyMap() {
     filteredProperties,
     dataSource,
     live,
+    visibleLive,
     openLive,
     selectedLive,
   } = useN3X7()
@@ -377,7 +378,7 @@ export default function PropertyMap() {
 
         {layers.listings &&
           dataSource === "live" &&
-          live.listings.map((l) => (
+          visibleLive.map((l) => (
             <Marker
               key={l.id}
               position={[l.lat, l.lng]}

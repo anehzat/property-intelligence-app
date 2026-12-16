@@ -20,6 +20,7 @@ import type {
 } from "./types"
 import { defaultFilters, filterProperties, type Filters } from "./search"
 import { loadJSON, saveJSON } from "./persist"
+import { filterByFrontage, frontageApplies, frontageFor, type FrontageLookup } from "./frontage"
 import { config } from "./config"
 import { connectErrorKey, isRpStatus, redirectUriFor, rpdataEnabled, rpdataUrl, RPDATA_SKIP_KEY, shouldLoadLive } from "./rpdata"
 import type { RpErrorKey } from "./rpdata"
@@ -99,6 +100,14 @@ interface N3X7State {
   liveQuery: LiveQuery
   setLiveQuery: (patch: Partial<LiveQuery>) => void
   live: LiveState
+  /** Estimated frontage per live listing id (NSW houses and development sites only). */
+  liveFrontage: Record<string, FrontageLookup>
+  liveMinFrontage: number
+  setLiveMinFrontage: (n: number) => void
+  /** The loaded page narrowed by liveMinFrontage; drives the list and the map markers. */
+  visibleLive: LiveListing[]
+  /** Listings hidden by the frontage filter because their frontage isn't known. */
+  liveHiddenUnknown: number
   selectedLive: LiveListing | null
   openLive: (l: LiveListing) => void
   closeLive: () => void
@@ -151,6 +160,8 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
   const [liveQuery, setLiveQueryState] = useState<LiveQuery>(defaultLiveQuery)
   const [live, setLive] = useState<LiveState>(idleLive)
   const [selectedLive, setSelectedLive] = useState<LiveListing | null>(null)
+  const [liveFrontage, setLiveFrontage] = useState<Record<string, FrontageLookup>>({})
+  const [liveMinFrontage, setLiveMinFrontage] = useState(0)
   const [savedLive, setSavedLive] = useState<Record<string, LiveListing>>({})
   const [rpdata, setRpdata] = useState<RpDataState>("unknown")
   const [rpUsername, setRpUsername] = useState<string | null>(null)
@@ -281,6 +292,32 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
       cancelled = true
     }
   }, [dataSource, liveQuery, user, rpdata, markRpDataUnlinked])
+
+  // Frontage for the loaded page and the open listing (which may be a saved one from another page).
+  // frontageFor caches per location, so re-running only costs requests for new or failed lookups.
+  useEffect(() => {
+    const wanted = [...live.listings, ...(selectedLive ? [selectedLive] : [])].filter(frontageApplies)
+    let cancelled = false
+    for (const l of wanted) {
+      setLiveFrontage((s) => (s[l.id] && s[l.id].status !== "error" ? s : { ...s, [l.id]: { status: "loading" } }))
+      frontageFor(l.lat, l.lng).then(
+        (value) => {
+          if (!cancelled) setLiveFrontage((s) => ({ ...s, [l.id]: { status: "ok", value } }))
+        },
+        () => {
+          if (!cancelled) setLiveFrontage((s) => ({ ...s, [l.id]: { status: "error" } }))
+        },
+      )
+    }
+    return () => {
+      cancelled = true
+    }
+  }, [live.listings, selectedLive])
+
+  // A frontage filter belongs to one suburb's search; paging keeps it.
+  useEffect(() => {
+    setLiveMinFrontage(0)
+  }, [liveQuery.suburb])
 
   const refreshRpData = useCallback(async () => {
     setRpdataError(null)
@@ -417,6 +454,11 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
     [filters],
   )
 
+  const liveFiltered = useMemo(
+    () => filterByFrontage(live.listings, liveFrontage, liveMinFrontage),
+    [live.listings, liveFrontage, liveMinFrontage],
+  )
+
   const value = useMemo<N3X7State>(
     () => ({
       properties: allProperties,
@@ -453,6 +495,11 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
       liveQuery,
       setLiveQuery,
       live,
+      liveFrontage,
+      liveMinFrontage,
+      setLiveMinFrontage,
+      visibleLive: liveFiltered.visible,
+      liveHiddenUnknown: liveFiltered.hiddenUnknown,
       selectedLive,
       openLive,
       closeLive,
@@ -498,6 +545,9 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
       liveQuery,
       setLiveQuery,
       live,
+      liveFrontage,
+      liveMinFrontage,
+      liveFiltered,
       selectedLive,
       openLive,
       closeLive,
