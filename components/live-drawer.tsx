@@ -1,7 +1,7 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { Bath, BedDouble, Bookmark, Car, Info, LandPlot, Loader2, MapPin, Phone, Ruler } from "lucide-react"
+import { useEffect, useMemo, useState } from "react"
+import { Bath, BedDouble, Bookmark, Car, Info, LandPlot, Loader2, MapPin, Phone, Ruler, TrainFront } from "lucide-react"
 import { useN3X7 } from "@/lib/store"
 import { getIdToken } from "@/lib/auth"
 import { config, features } from "@/lib/config"
@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils"
 import { CotalityDisclaimers, CotalityLogo, OpenInRpData } from "./cotality-legal"
 import { BuildablePatterns, BuildablePatternsNswOnly } from "./buildable-patterns"
 import { siteChecksCover } from "@/lib/site-checks"
+import { formatDistance, stationFor } from "@/lib/stations"
 
 type CampaignState =
   | { status: "loading" }
@@ -51,6 +52,7 @@ function PhoneLink({ label, name, phone }: { label: string; name: string | null;
 export function LiveDrawer() {
   const { selectedLive: l, closeLive, isSaved, toggleSaveLive, markRpDataUnlinked, rpdata, liveFrontage } = useN3X7()
   const lookup = l ? liveFrontage[l.id] : undefined
+  const station = useMemo(() => (l ? stationFor(l) : null), [l])
   const front = lookup?.status === "ok" ? lookup.value : null
   const [campaign, setCampaign] = useState<CampaignState>({ status: "loading" })
   const clientAuth = rpdata === "skipped"
@@ -117,6 +119,21 @@ export function LiveDrawer() {
                   label="Frontage"
                   value={front?.frontage != null ? `≈ ${front.frontage} m` : lookup?.status === "loading" ? "…" : "—"}
                 />
+              </div>
+
+              <div className="flex items-start gap-3 rounded-xl border border-border p-3">
+                <TrainFront className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                <div className="min-w-0 space-y-0.5">
+                  <p className="text-[11px] text-muted-foreground">Nearest station</p>
+                  <p className="text-sm font-semibold text-foreground">
+                    {station ? `${station.name} · ${formatDistance(station.distanceM)}` : "—"}
+                  </p>
+                  {station && (
+                    <p className="text-[11px] text-muted-foreground">
+                      Straight-line distance to the nearest train or metro station (NSW Spatial Services).
+                    </p>
+                  )}
+                </div>
               </div>
 
               <div className="flex items-start gap-2 rounded-xl border border-border p-3 text-xs text-muted-foreground">
