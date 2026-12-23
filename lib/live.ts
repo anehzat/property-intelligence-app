@@ -1,4 +1,5 @@
 import type { ListingsResponse, LiveCampaign, LiveListing, LiveSales } from "./types"
+import { formatPriceShort } from "./format.ts"
 
 // Suggested in the search bar; Cotality accepts any Australian suburb.
 export const LIVE_SUBURBS = ["Sydney CBD", "Glebe", "Blacktown", "Quakers Hill", "Seven Hills"] as const
@@ -52,6 +53,12 @@ export function listingsUrl(base: string, q: LiveQuery, clientAuth = false): str
 
 export function campaignUrl(base: string, cotalityId: number, clientAuth = false): string {
   return `${trim(base)}/listings/${cotalityId}/campaign${clientAuth ? "?auth=client" : ""}`
+}
+
+/** The text on a live listing's map marker. */
+export function liveMarkerLabel(l: Pick<LiveListing, "price" | "method" | "market">): string {
+  if (l.market === "off") return "Off market"
+  return l.price !== null ? formatPriceShort(l.price) : (l.method ?? "For sale")
 }
 
 export function salesUrl(base: string, cotalityId: number, clientAuth = false): string {

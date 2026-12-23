@@ -10,6 +10,7 @@ export interface ActiveIds {
 
 const MAX_PAGES = 10
 const TTL_MS = 10 * 60_000
+const PARALLEL = 3
 
 /**
  * Looks up which properties are for sale for a locality + filters, so they can be left out of the
@@ -22,17 +23,22 @@ export function createActiveIds(client: CotalityClient, now: () => number = Date
     const hit = cache.get(key)
     if (hit && now() - hit.at <= TTL_MS) return hit.value
     const ids = new Set<number>()
-    let total = 0
-    for (let page = 0; page < MAX_PAGES; page++) {
+    const fetchPage = async (page: number) => {
       const body = (await client.searchForSale(localityId, { ...q, market: "on", page }, token)) as any
       const list: any[] = Array.isArray(body?._embedded?.propertySummaryList) ? body._embedded.propertySummaryList : []
       for (const x of list) {
         const id = x?.propertySummary?.id
         if (typeof id === "number") ids.add(id)
       }
-      if (page === 0) total = typeof body?.page?.totalElements === "number" ? body.page.totalElements : 0
-      const totalPages = typeof body?.page?.totalPages === "number" ? body.page.totalPages : 0
-      if (page + 1 >= totalPages) break
+      return body
+    }
+    const first = await fetchPage(0)
+    const total = typeof first?.page?.totalElements === "number" ? first.page.totalElements : 0
+    const totalPages = typeof first?.page?.totalPages === "number" ? first.page.totalPages : 0
+    // The rest in parallel, a few at a time, so a cold lookup stays well inside the Lambda timeout.
+    const rest = Array.from({ length: Math.min(totalPages, MAX_PAGES) - 1 }, (_, i) => i + 1)
+    for (let i = 0; i < rest.length; i += PARALLEL) {
+      await Promise.all(rest.slice(i, i + PARALLEL).map(fetchPage))
     }
     const value = { ids, total }
     cache.set(key, { value, at: now() })

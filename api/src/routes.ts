@@ -67,6 +67,9 @@ function toError(e: unknown): [number, string] {
   if (e instanceof CotalityError && e.status === 401 && e.userToken) {
     return [502, "Cotality rejected the RP Data token"]
   }
+  if (e instanceof CotalityError && e.status === 403 && e.userToken) {
+    return [403, "Your RP Data account doesn't have access to this Cotality data"]
+  }
   if (e instanceof CotalityError && e.status === 401) return [502, "Cotality authentication failed"]
   if (e instanceof CotalityError && e.status === 429) return [503, "Cotality quota exceeded, try later"]
   return [502, "Cotality unavailable"]

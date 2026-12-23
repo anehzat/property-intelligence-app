@@ -1,7 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import {
-  LIVE_SUBURBS, LiveError, apiSuburb, campaignUrl, defaultLiveQuery, centerOf, fetchLive, isListingsResponse, isLiveSales, listingsUrl, liveSuburbQuery, salesUrl,
+  LIVE_SUBURBS, LiveError, apiSuburb, campaignUrl, defaultLiveQuery, centerOf, fetchLive, isListingsResponse, isLiveSales, listingsUrl, liveMarkerLabel, liveSuburbQuery, salesUrl,
 } from "./live.ts"
 
 test("listingsUrl encodes the query", () => {
@@ -120,4 +120,12 @@ test("isLiveSales", () => {
   assert.equal(isLiveSales({ sales: [] }), true)
   assert.equal(isLiveSales({}), false)
   assert.equal(isLiveSales(null), false)
+})
+
+test("liveMarkerLabel says Off market for off-market listings", () => {
+  const base = { price: null, method: null, market: "on" as const }
+  assert.equal(liveMarkerLabel({ ...base, market: "off" }), "Off market")
+  assert.equal(liveMarkerLabel(base), "For sale")
+  assert.equal(liveMarkerLabel({ ...base, method: "Auction" }), "Auction")
+  assert.equal(liveMarkerLabel({ ...base, price: 1250000 }), "$1.25m")
 })

@@ -462,3 +462,13 @@ test("deps.activeIds is used when given, so the cache lives across requests", as
   await route({ routeKey: "GET /listings", queryStringParameters: { suburb: "Seven Hills", market: "off" } }, d, silent)
   assert.equal(calls, 1)
 })
+
+test("a 403 on the user's RP Data token says the account lacks access", async () => {
+  const r = await route(
+    { routeKey: "GET /listings/{id}/sales", pathParameters: { id: "5" }, requestContext: authed() },
+    deps(client({ async salesHistory() { throw new CotalityError(403, "Cotality responded 403", true) } }), { dataAuth: "user" }),
+    silent,
+  )
+  assert.equal(r.statusCode, 403)
+  assert.deepEqual(body(r), { error: "Your RP Data account doesn't have access to this Cotality data" })
+})

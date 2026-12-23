@@ -111,3 +111,20 @@ test("offMarketPage never reports a negative total", () => {
   const r = offMarketPage(searchBody([1], 5, 1), { ids: new Set(), total: 9 }, place, 0)
   assert.equal(r.total, 0)
 })
+
+test("createActiveIds fetches the remaining pages up to 3 at a time", async () => {
+  let inFlight = 0
+  let peak = 0
+  const client = {
+    async searchForSale(_l: number, query: ListingsQuery) {
+      inFlight++
+      peak = Math.max(peak, inFlight)
+      await new Promise((r) => setTimeout(r, 5))
+      inFlight--
+      return searchBody([2000 + query.page], 300, 15)
+    },
+  } as unknown as CotalityClient
+  const r = await createActiveIds(client, () => 0)(1, q)
+  assert.equal(r.ids.size, 10)
+  assert.equal(peak, 3)
+})
