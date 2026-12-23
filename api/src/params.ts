@@ -33,11 +33,15 @@ export function parseListingsQuery(q: Record<string, string | undefined>): Listi
     throw new BadRequest(`types must be from: ${LIVE_TYPES.join(", ")}`)
   }
 
+  const market = q.market === undefined || q.market === "" ? "on" : q.market
+  if (market !== "on" && market !== "off") throw new BadRequest("market must be on or off")
+
   return {
     suburb,
     types,
     minLandArea: intParam(q.minLandArea, "minLandArea", 100_000),
     page: intParam(q.page, "page", 500),
+    market,
   }
 }
 

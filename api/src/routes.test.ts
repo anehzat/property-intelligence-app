@@ -19,6 +19,12 @@ function client(over: Partial<CotalityClient> = {}): CotalityClient & { queries:
     async saleCampaign() {
       return { forSalePropertyCampaign: { campaigns: [{ isActiveCampaign: true, agent: { agent: "A" } }] } }
     },
+    async searchAll() {
+      return { _embedded: { propertySummaryList: [summary, { propertySummary: { ...summary.propertySummary, id: 6 } }] }, page: { totalElements: 50, totalPages: 3 } }
+    },
+    async salesHistory() {
+      return { saleList: [{ contractDate: "2012-09-08", price: 1442000, agencyName: "McGrath" }] }
+    },
     async legalContent() { return null },
     ...over,
   }
@@ -368,4 +374,91 @@ test("GET /legal/disclaimers returns the sections", async () => {
   const r = await route({ routeKey: "GET /legal/disclaimers" }, deps(client()), silent)
   assert.equal(r.statusCode, 200)
   assert.deepEqual(body(r), { sections: [{ key: "clData_anz", title: "Cotality General Disclaimer", paragraphs: ["p1"] }] })
+})
+
+test("GET /listings?market=off lists every property minus the ones for sale", async () => {
+  const r = await route(
+    { routeKey: "GET /listings", queryStringParameters: { suburb: "Seven Hills", market: "off" } },
+    deps(client()),
+    silent,
+  )
+  assert.equal(r.statusCode, 200)
+  const b = body(r)
+  assert.equal(b.market, "off")
+  assert.deepEqual(b.listings.map((l: { cotalityId: number }) => l.cotalityId), [6])
+  assert.equal(b.listings[0].market, "off")
+  assert.equal(b.total, 49)
+  assert.equal(b.totalPages, 3)
+})
+
+test("GET /listings without market still uses the for-sale search", async () => {
+  let all = 0
+  const r = await route(
+    { routeKey: "GET /listings", queryStringParameters: { suburb: "Seven Hills" } },
+    deps(client({ async searchAll() { all++; return {} } })),
+    silent,
+  )
+  assert.equal(body(r).market, "on")
+  assert.equal(all, 0)
+})
+
+test("GET /listings?market=bad is 400", async () => {
+  const r = await route(
+    { routeKey: "GET /listings", queryStringParameters: { suburb: "Seven Hills", market: "sold" } },
+    deps(client()),
+    silent,
+  )
+  assert.equal(r.statusCode, 400)
+})
+
+test("GET /listings/{id}/sales returns the sales history", async () => {
+  const ok = await route({ routeKey: "GET /listings/{id}/sales", pathParameters: { id: "5" } }, deps(client()), silent)
+  assert.equal(ok.statusCode, 200)
+  assert.deepEqual(body(ok), { sales: [{ date: "2012-09-08", price: 1442000, priceWithheld: false, agency: "McGrath" }] })
+  const none = await route(
+    { routeKey: "GET /listings/{id}/sales", pathParameters: { id: "5" } },
+    deps(client({ async salesHistory() { return null } })),
+    silent,
+  )
+  assert.equal(none.statusCode, 200)
+  assert.deepEqual(body(none), { sales: [] })
+  const bad = await route({ routeKey: "GET /listings/{id}/sales", pathParameters: { id: "x" } }, deps(client()), silent)
+  assert.equal(bad.statusCode, 400)
+})
+
+test("off-market listings and sales use the user token in user mode and the client with ?auth=client", async () => {
+  const seen: (string | undefined)[] = []
+  const c = client({
+    async suggestLocality(_q, t) { seen.push(t); return { localityId: 1, name: "Blacktown NSW 2148" } },
+    async searchForSale(_l, _q, t) { seen.push(t); return {} },
+    async searchAll(_l, _q, t) { seen.push(t); return {} },
+    async salesHistory(_id, t) { seen.push(t); return {} },
+  })
+  const user = deps(c, { dataAuth: "user" })
+  await route({ routeKey: "GET /listings", queryStringParameters: { suburb: "Blacktown", market: "off" }, requestContext: authed() }, user, silent)
+  await route({ routeKey: "GET /listings/{id}/sales", pathParameters: { id: "5" }, requestContext: authed() }, user, silent)
+  assert.deepEqual(seen, ["user-token", "user-token", "user-token", "user-token"])
+  seen.length = 0
+  const skip = deps(c, { dataAuth: "user", skipEmails: ["trong@eronka.com"] })
+  await route({ routeKey: "GET /listings", queryStringParameters: { suburb: "Blacktown", market: "off", auth: "client" }, requestContext: staff() }, skip, silent)
+  await route({ routeKey: "GET /listings/{id}/sales", pathParameters: { id: "5" }, queryStringParameters: { auth: "client" }, requestContext: staff() }, skip, silent)
+  assert.deepEqual(seen, [undefined, undefined, undefined, undefined])
+})
+
+test('a rejected RP Data token on the all-properties search is 502 "Cotality rejected the RP Data token"', async () => {
+  const r = await route(
+    { routeKey: "GET /listings", queryStringParameters: { suburb: "Blacktown", market: "off" }, requestContext: authed() },
+    deps(client({ async searchAll() { throw new CotalityError(401, "user token rejected", true) } }), { dataAuth: "user" }),
+    silent,
+  )
+  assert.equal(r.statusCode, 502)
+  assert.deepEqual(body(r), { error: "Cotality rejected the RP Data token" })
+})
+
+test("deps.activeIds is used when given, so the cache lives across requests", async () => {
+  let calls = 0
+  const activeIds = async () => { calls++; return { ids: new Set([5]), total: 1 } }
+  const d = deps(client(), { activeIds })
+  await route({ routeKey: "GET /listings", queryStringParameters: { suburb: "Seven Hills", market: "off" } }, d, silent)
+  assert.equal(calls, 1)
 })

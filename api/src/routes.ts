@@ -1,5 +1,7 @@
 import { CotalityError, type CotalityClient } from "./cotality.ts"
-import { mapCampaign, mapSearch, parseLocality } from "./map.ts"
+import { mapCampaign, mapSales, mapSearch, parseLocality } from "./map.ts"
+import { createActiveIds, offMarketPage, type ActiveIds } from "./off-market.ts"
+import type { ListingsQuery } from "./types.ts"
 import type { LegalSection } from "./legal.ts"
 import {
   BadRequest,
@@ -34,6 +36,8 @@ export interface RouteDeps {
   silent: SilentCreds | null
   /** Cotality disclaimers for the data N3X7 shows; never fails (falls back to a stored copy). */
   legal: () => Promise<LegalSection[]>
+  /** For-sale ids per search, cached; pass one per Lambda instance so the cache outlives a request. */
+  activeIds?: (localityId: number, q: ListingsQuery, token?: string) => Promise<ActiveIds>
   now?: () => Date
 }
 
@@ -136,9 +140,24 @@ export async function route(
         }
         throw e
       }
+      const place = parseLocality(locality.name)
+      if (q.market === "off") {
+        const activeIds = deps.activeIds ?? createActiveIds(client)
+        const [all, active] = await Promise.all([
+          client.searchAll(locality.localityId, q, token),
+          activeIds(locality.localityId, q, token),
+        ])
+        status = 200
+        return json(status, offMarketPage(all, active, place, q.page))
+      }
       const body = await client.searchForSale(locality.localityId, q, token)
       status = 200
-      return json(status, mapSearch(body, parseLocality(locality.name), q.page))
+      return json(status, mapSearch(body, place, q.page))
+    }
+    if (event.routeKey === "GET /listings/{id}/sales") {
+      const id = parsePropertyId(event.pathParameters?.id)
+      status = 200
+      return json(status, mapSales(await client.salesHistory(id, await dataToken())))
     }
     if (event.routeKey === "GET /listings/{id}/campaign") {
       const id = parsePropertyId(event.pathParameters?.id)
