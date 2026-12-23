@@ -1,7 +1,12 @@
 import type { Property, Suburb } from "./types"
 
+/** A map view's edges in degrees. */
+export type Bounds = { south: number; west: number; north: number; east: number }
+
 export interface Filters {
   suburb: string | null
+  /** "Search this area" in Demo: only listings inside this box. */
+  bounds: Bounds | null
   todOnly: boolean
   minFrontage: number
   forSaleOnly: boolean
@@ -9,6 +14,7 @@ export interface Filters {
 
 export const defaultFilters: Filters = {
   suburb: null,
+  bounds: null,
   todOnly: false,
   minFrontage: 0,
   forSaleOnly: false,
@@ -20,6 +26,8 @@ export function filterProperties(list: Property[], f: Filters): Property[] {
   return list.filter(
     (p) =>
       (!f.suburb || p.suburb === f.suburb) &&
+      (!f.bounds ||
+        (p.lat >= f.bounds.south && p.lat <= f.bounds.north && p.lng >= f.bounds.west && p.lng <= f.bounds.east)) &&
       (!f.todOnly || p.tod) &&
       (f.minFrontage <= 0 || p.frontage >= f.minFrontage) &&
       (!f.forSaleOnly || p.status === "for-sale"),
