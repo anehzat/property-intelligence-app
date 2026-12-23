@@ -1,7 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import {
-  LiveError, campaignUrl, centerOf, fetchLive, isListingsResponse, listingsUrl, liveSuburbQuery,
+  LIVE_SUBURBS, LiveError, apiSuburb, campaignUrl, defaultLiveQuery, centerOf, fetchLive, isListingsResponse, listingsUrl, liveSuburbQuery,
 } from "./live.ts"
 
 test("listingsUrl encodes the query", () => {
@@ -17,6 +17,23 @@ test("listingsUrl encodes the query", () => {
     listingsUrl("https://api.test", { suburb: "Blacktown", types: [], minLandArea: 0, page: 0 }, true),
     "https://api.test/listings?suburb=Blacktown&page=0&auth=client",
   )
+})
+
+test("apiSuburb maps Sydney CBD to Cotality's Sydney", () => {
+  for (const s of ["Sydney CBD", "sydney  cbd", "SYDNEY CBD", " Sydney CBD "]) assert.equal(apiSuburb(s), "Sydney")
+  for (const s of ["Sydney", "North Sydney CBD", "Glebe", "Quakers Hill"]) assert.equal(apiSuburb(s), s)
+})
+
+test("listingsUrl sends the Cotality name for a nickname", () => {
+  assert.equal(
+    listingsUrl("https://api.test", { suburb: "Sydney CBD", types: [], minLandArea: 0, page: 0 }),
+    "https://api.test/listings?suburb=Sydney&page=0",
+  )
+})
+
+test("default live suburb is Sydney CBD and leads the suggestions", () => {
+  assert.equal(defaultLiveQuery.suburb, "Sydney CBD")
+  assert.deepEqual([...LIVE_SUBURBS], ["Sydney CBD", "Glebe", "Blacktown", "Quakers Hill", "Seven Hills"])
 })
 
 test("campaignUrl", () => {
