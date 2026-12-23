@@ -30,6 +30,8 @@ export function LivePanel() {
   const stationChoices = nearStationOptions.includes(liveNearStationM)
     ? nearStationOptions
     : [...nearStationOptions, liveNearStationM].sort((a, b) => a - b)
+  const emptyCopy =
+    q.market === "off" ? "No off-market properties match these filters." : "No listings match these filters."
   const toggleType = (id: string) =>
     setLiveQuery({ types: q.types.includes(id) ? q.types.filter((t) => t !== id) : [...q.types, id] })
 
@@ -44,7 +46,9 @@ export function LivePanel() {
             </h2>
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <TrendingUp className="size-3.5 text-success" />
-              {live.status === "ok" ? `${live.total} for sale in ${live.place || q.suburb}` : `Live listings in ${q.suburb}`}
+              {live.status === "ok"
+                ? `${live.total} ${q.market === "off" ? "off market" : "for sale"} in ${live.place || q.suburb}`
+                : `Live listings in ${q.suburb}`}
             </p>
           </div>
           <SourceSwitch />
@@ -94,6 +98,7 @@ export function LivePanel() {
               ))}
             </select>
           </label>
+          <MarketToggle value={q.market} onChange={(market) => setLiveQuery({ market })} />
           <label className="flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 text-xs text-muted-foreground">
             Near station
             <select
@@ -132,9 +137,9 @@ export function LivePanel() {
                 Try again
               </button>
             </div>
-          ) : live.listings.length === 0 ? (
+          ) : live.listings.length === 0 && live.totalPages <= 1 ? (
             <div className="glass rounded-2xl p-4 text-center text-sm text-foreground">
-              No listings match these filters.
+              {emptyCopy}
             </div>
           ) : (
             <>
@@ -147,7 +152,7 @@ export function LivePanel() {
               {/* The frontage filter only narrows this page, so paging stays available when it hides everything. */}
               {visibleLive.length === 0 ? (
                 <div className="glass rounded-2xl p-4 text-center text-sm text-foreground">
-                  No listings match these filters.
+                  {emptyCopy}
                 </div>
               ) : (
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
@@ -184,6 +189,32 @@ export function LivePanel() {
           )}
         </div>
       </ScrollArea>
+    </div>
+  )
+}
+
+/** On market (for sale now) or Off market (every other property matching the filters). */
+function MarketToggle({ value, onChange }: { value: "on" | "off"; onChange: (v: "on" | "off") => void }) {
+  const options = [
+    { id: "on", label: "On market" },
+    { id: "off", label: "Off market" },
+  ] as const
+  return (
+    <div role="group" aria-label="Market" className="flex overflow-hidden rounded-lg border border-border text-xs">
+      {options.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          onClick={() => onChange(o.id)}
+          aria-pressed={value === o.id}
+          className={cn(
+            "px-2.5 py-1.5 font-medium transition-colors",
+            value === o.id ? "bg-primary/15 text-foreground" : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
     </div>
   )
 }

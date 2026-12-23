@@ -14,9 +14,10 @@ export function LiveListingCard({ listing: l }: { listing: LiveListing }) {
   const frontage = f?.status === "ok" ? f.value.frontage : null
   const station = useMemo(() => stationFor(l), [l])
   const saved = isSaved(l.id)
+  const off = l.market === "off"
   return (
     <div className="glass overflow-hidden rounded-2xl">
-      <img src={l.image ?? "/placeholder.svg"} alt={l.address} className="h-40 w-full object-cover" />
+      {!off && <img src={l.image ?? "/placeholder.svg"} alt={l.address} className="h-40 w-full object-cover" />}
       <div className="space-y-3 p-4">
         <div>
           <h3 className="text-sm font-semibold text-foreground">{l.address}</h3>
@@ -25,7 +26,13 @@ export function LiveListingCard({ listing: l }: { listing: LiveListing }) {
             {l.suburb} {l.state}
           </p>
         </div>
-        <p className="font-mono text-lg font-semibold text-foreground">{l.priceLabel ?? "Price on request"}</p>
+        {off ? (
+          <span className="inline-block rounded-md border border-border px-2 py-0.5 text-xs font-medium text-muted-foreground">
+            Off market
+          </span>
+        ) : (
+          <p className="font-mono text-lg font-semibold text-foreground">{l.priceLabel ?? "Price on request"}</p>
+        )}
         <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
           {l.beds !== null && <span className="flex items-center gap-1"><BedDouble className="size-3.5" />{l.beds}</span>}
           {l.baths !== null && <span className="flex items-center gap-1"><Bath className="size-3.5" />{l.baths}</span>}
@@ -43,7 +50,7 @@ export function LiveListingCard({ listing: l }: { listing: LiveListing }) {
             </span>
           )}
         </div>
-        {(l.agentName || l.agency) && (
+        {!off && (l.agentName || l.agency) && (
           <p className="text-xs text-muted-foreground">
             {[l.agentName, l.agency].filter(Boolean).join(" · ")}
           </p>
