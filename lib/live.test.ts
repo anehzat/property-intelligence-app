@@ -1,20 +1,20 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import {
-  LIVE_SUBURBS, LiveError, apiSuburb, campaignUrl, defaultLiveQuery, centerOf, fetchLive, isListingsResponse, listingsUrl, liveSuburbQuery,
+  LIVE_SUBURBS, LiveError, apiSuburb, campaignUrl, defaultLiveQuery, centerOf, fetchLive, isListingsResponse, isLiveSales, listingsUrl, liveSuburbQuery, salesUrl,
 } from "./live.ts"
 
 test("listingsUrl encodes the query", () => {
   assert.equal(
-    listingsUrl("https://api.test", { suburb: "Quakers Hill", types: ["HOUSE", "LAND"], minLandArea: 500, page: 1 }),
+    listingsUrl("https://api.test", { suburb: "Quakers Hill", types: ["HOUSE", "LAND"], minLandArea: 500, page: 1, market: "on" }),
     "https://api.test/listings?suburb=Quakers%20Hill&page=1&types=HOUSE%2CLAND&minLandArea=500",
   )
   assert.equal(
-    listingsUrl("https://api.test/", { suburb: "Blacktown", types: [], minLandArea: 0, page: 0 }),
+    listingsUrl("https://api.test/", { suburb: "Blacktown", types: [], minLandArea: 0, page: 0, market: "on" }),
     "https://api.test/listings?suburb=Blacktown&page=0",
   )
   assert.equal(
-    listingsUrl("https://api.test", { suburb: "Blacktown", types: [], minLandArea: 0, page: 0 }, true),
+    listingsUrl("https://api.test", { suburb: "Blacktown", types: [], minLandArea: 0, page: 0, market: "on" }, true),
     "https://api.test/listings?suburb=Blacktown&page=0&auth=client",
   )
 })
@@ -26,7 +26,7 @@ test("apiSuburb maps Sydney CBD to Cotality's Sydney", () => {
 
 test("listingsUrl sends the Cotality name for a nickname", () => {
   assert.equal(
-    listingsUrl("https://api.test", { suburb: "Sydney CBD", types: [], minLandArea: 0, page: 0 }),
+    listingsUrl("https://api.test", { suburb: "Sydney CBD", types: [], minLandArea: 0, page: 0, market: "on" }),
     "https://api.test/listings?suburb=Sydney&page=0",
   )
 })
@@ -100,4 +100,24 @@ test("liveSuburbQuery rejects text the API would refuse", () => {
   for (const t of ["", " ", "g", "x".repeat(61), "<script>", "glebe?", "-glebe"]) {
     assert.equal(liveSuburbQuery(t), null, t)
   }
+})
+
+test("listingsUrl sends market=off only when off", () => {
+  const on = listingsUrl("https://api.test", { ...defaultLiveQuery, suburb: "Glebe" })
+  const off = listingsUrl("https://api.test", { ...defaultLiveQuery, suburb: "Glebe", market: "off" })
+  assert.equal(defaultLiveQuery.market, "on")
+  assert.ok(!on.includes("market="))
+  assert.ok(off.includes("market=off"))
+  assert.notEqual(on, off)
+})
+
+test("salesUrl", () => {
+  assert.equal(salesUrl("https://api/", 7), "https://api/listings/7/sales")
+  assert.equal(salesUrl("https://api", 7, true), "https://api/listings/7/sales?auth=client")
+})
+
+test("isLiveSales", () => {
+  assert.equal(isLiveSales({ sales: [] }), true)
+  assert.equal(isLiveSales({}), false)
+  assert.equal(isLiveSales(null), false)
 })

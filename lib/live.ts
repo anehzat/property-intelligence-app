@@ -1,4 +1,4 @@
-import type { ListingsResponse, LiveCampaign, LiveListing } from "./types"
+import type { ListingsResponse, LiveCampaign, LiveListing, LiveSales } from "./types"
 
 // Suggested in the search bar; Cotality accepts any Australian suburb.
 export const LIVE_SUBURBS = ["Sydney CBD", "Glebe", "Blacktown", "Quakers Hill", "Seven Hills"] as const
@@ -31,9 +31,11 @@ export interface LiveQuery {
   types: string[]
   minLandArea: number
   page: number
+  /** "on": for sale now (default). "off": every other property matching the filters. */
+  market: "on" | "off"
 }
 
-export const defaultLiveQuery: LiveQuery = { suburb: "Sydney CBD", types: [], minLandArea: 0, page: 0 }
+export const defaultLiveQuery: LiveQuery = { suburb: "Sydney CBD", types: [], minLandArea: 0, page: 0, market: "on" }
 
 const trim = (base: string) => base.replace(/\/+$/, "")
 
@@ -41,6 +43,7 @@ export function listingsUrl(base: string, q: LiveQuery, clientAuth = false): str
   const p = new URLSearchParams({ suburb: apiSuburb(q.suburb), page: String(q.page) })
   if (q.types.length) p.set("types", q.types.join(","))
   if (q.minLandArea > 0) p.set("minLandArea", String(q.minLandArea))
+  if (q.market === "off") p.set("market", "off")
   // Asks the API for the shared client credentials instead of the user's RP Data link.
   if (clientAuth) p.set("auth", "client")
   // %20, not "+", for spaces: API Gateway passes "+" through literally.
@@ -49,6 +52,14 @@ export function listingsUrl(base: string, q: LiveQuery, clientAuth = false): str
 
 export function campaignUrl(base: string, cotalityId: number, clientAuth = false): string {
   return `${trim(base)}/listings/${cotalityId}/campaign${clientAuth ? "?auth=client" : ""}`
+}
+
+export function salesUrl(base: string, cotalityId: number, clientAuth = false): string {
+  return `${trim(base)}/listings/${cotalityId}/sales${clientAuth ? "?auth=client" : ""}`
+}
+
+export function isLiveSales(x: unknown): x is LiveSales {
+  return !!x && typeof x === "object" && Array.isArray((x as LiveSales).sales)
 }
 
 export function isListingsResponse(x: unknown): x is ListingsResponse {
