@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { CotalityError, createCotality, searchPath } from "./cotality.ts"
+import { allPropertiesPath, CotalityError, createCotality, searchPath } from "./cotality.ts"
 
 const creds = async () => ({ clientId: "id", clientSecret: "secret", baseUrl: "https://cot.test" })
 const json = (body: unknown, status = 200) =>
@@ -20,15 +20,38 @@ const tokenOk = (url: string) =>
   url.includes("/access/as/token.oauth2") ? json({ access_token: "t1", expires_in: 3300 }) : null
 
 test("searchPath always sends activeCampaign=true and size=20", () => {
-  const p = searchPath(42, { suburb: "Blacktown", types: ["HOUSE", "LAND"], minLandArea: 500, page: 2 })
+  const p = searchPath(42, { suburb: "Blacktown", types: ["HOUSE", "LAND"], minLandArea: 500, page: 2, market: "on" })
   assert.equal(
     p,
     "/search/au/property/locality/42/otmForSale?activeCampaign=true&size=20&page=2&pTypes=HOUSE%2CLAND&landArea=500-",
   )
   assert.equal(
-    searchPath(42, { suburb: "Blacktown", types: [], minLandArea: 0, page: 0 }),
+    searchPath(42, { suburb: "Blacktown", types: [], minLandArea: 0, page: 0, market: "on" }),
     "/search/au/property/locality/42/otmForSale?activeCampaign=true&size=20&page=0",
   )
+})
+
+test("allPropertiesPath has no activeCampaign and keeps the filters", () => {
+  assert.equal(
+    allPropertiesPath(42, { suburb: "x", types: ["HOUSE"], minLandArea: 500, page: 1, market: "off" }),
+    "/search/au/property/locality/42?size=20&page=1&pTypes=HOUSE&landArea=500-",
+  )
+  assert.equal(
+    allPropertiesPath(42, { suburb: "x", types: [], minLandArea: 0, page: 0, market: "off" }),
+    "/search/au/property/locality/42?size=20&page=0",
+  )
+})
+
+test("searchAll and salesHistory GET the right Cotality paths", async () => {
+  const f = fakeFetch((url) => tokenOk(url) ?? json({ ok: true }))
+  const c = createCotality(creds, f.fn, () => 0)
+  await c.searchAll(42, { suburb: "x", types: [], minLandArea: 0, page: 3, market: "off" })
+  await c.salesHistory(4056240)
+  const data = f.calls.filter((u) => !u.includes("token.oauth2"))
+  assert.deepEqual(data, [
+    "https://cot.test/search/au/property/locality/42?size=20&page=3",
+    "https://cot.test/property-details/au/properties/4056240/sales",
+  ])
 })
 
 test("token request uses Basic auth and the token is reused", async () => {

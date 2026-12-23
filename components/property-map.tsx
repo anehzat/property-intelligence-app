@@ -20,6 +20,7 @@ import { useN3X7 } from "@/lib/store"
 import { features } from "@/lib/config"
 import { formatPriceShort } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { liveMarkerLabel } from "@/lib/live"
 import { PlanningOverlay } from "./planning-overlay"
 import { layerColors } from "@/lib/layer-colors"
 
@@ -72,7 +73,7 @@ function markerIcon(p: Property, active: boolean) {
 const LIVE_COLOR = layerColors.listings
 
 function liveMarkerIcon(l: LiveListing, active: boolean) {
-  const label = l.price !== null ? formatPriceShort(l.price) : (l.method ?? "For sale")
+  const label = liveMarkerLabel(l)
   const html = `
     <div style="transform: translate(-50%, -100%); position:relative; display:flex; flex-direction:column; align-items:center;">
       <div style="display:flex; align-items:center; gap:5px; padding:4px 8px 4px 5px; border-radius:999px;

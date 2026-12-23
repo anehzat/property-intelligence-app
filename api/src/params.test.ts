@@ -4,14 +4,14 @@ import { BadRequest, parseConnectBody, parseListingsQuery, parsePropertyId } fro
 
 test("parseListingsQuery accepts any suburb name and tidies its spacing", () => {
   assert.deepEqual(parseListingsQuery({ suburb: "  glebe   nsw " }), {
-    suburb: "glebe nsw", types: [], minLandArea: 0, page: 0,
+    suburb: "glebe nsw", types: [], minLandArea: 0, page: 0, market: "on",
   })
 })
 
 test("parseListingsQuery parses types, land area and page", () => {
   assert.deepEqual(
     parseListingsQuery({ suburb: "Blacktown", types: "house, land", minLandArea: "500", page: "3" }),
-    { suburb: "Blacktown", types: ["HOUSE", "LAND"], minLandArea: 500, page: 3 },
+    { suburb: "Blacktown", types: ["HOUSE", "LAND"], minLandArea: 500, page: 3, market: "on" },
   )
 })
 
@@ -63,4 +63,14 @@ test("parseConnectBody rejects another origin, a path without the trailing slash
     undefined,
   ]
   for (const b of bad) assert.throws(() => parseConnectBody(b, origins), BadRequest)
+})
+
+test("parseListingsQuery reads market, defaulting to on", () => {
+  assert.equal(parseListingsQuery({ suburb: "Glebe" }).market, "on")
+  assert.equal(parseListingsQuery({ suburb: "Glebe", market: "" }).market, "on")
+  assert.equal(parseListingsQuery({ suburb: "Glebe", market: "on" }).market, "on")
+  assert.equal(parseListingsQuery({ suburb: "Glebe", market: "off" }).market, "off")
+  for (const market of ["sold", "OFF", "1"]) {
+    assert.throws(() => parseListingsQuery({ suburb: "Glebe", market }), /market must be on or off/, market)
+  }
 })

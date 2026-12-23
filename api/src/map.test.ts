@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { mapCampaign, mapListing, mapSearch, mapType, parseLocality, parsePrice } from "./map.ts"
+import { mapCampaign, mapListing, mapSales, mapSearch, mapType, parseLocality, parsePrice } from "./map.ts"
 
 const blacktown = { suburb: "Blacktown", state: "NSW" }
 
@@ -74,6 +74,7 @@ test("mapListing maps a full record", () => {
     agentName: "A Agent",
     agency: "Agency Co",
     image: "https://img/x.jpg",
+    market: "on",
   })
 })
 
@@ -107,7 +108,7 @@ test("mapSearch maps paging and skips bad records", () => {
   assert.equal(r.totalPages, 10)
   assert.equal(r.listings.length, 1)
   assert.deepEqual(mapSearch({}, blacktown, 2), {
-    suburb: "Blacktown", state: "NSW", page: 2, totalPages: 0, total: 0, listings: [],
+    suburb: "Blacktown", state: "NSW", page: 2, totalPages: 0, total: 0, listings: [], market: "on",
   })
 })
 
@@ -141,4 +142,34 @@ test("mapCampaign picks the active campaign", () => {
 test("mapCampaign returns null without an active campaign", () => {
   assert.equal(mapCampaign({ forSalePropertyCampaign: { campaigns: [{ isActiveCampaign: false }] } }), null)
   assert.equal(mapCampaign(null), null)
+})
+
+test("mapListing marks off-market records and leaves sale fields null", () => {
+  const offRaw = raw({ otmForSaleDetail: undefined, propertyPhoto: undefined })
+  const l = mapListing(offRaw, blacktown, "off")
+  assert.equal(l?.market, "off")
+  for (const k of ["priceLabel", "price", "method", "listedAt", "agentName", "agency", "image"] as const) {
+    assert.equal(l?.[k], null, k)
+  }
+})
+
+test("mapSales sorts newest first and nulls withheld or zero prices", () => {
+  const body = {
+    saleList: [
+      { contractDate: "2012-09-08", price: 1442000, isPriceWithheld: false, agencyName: "McGrath Leichhardt" },
+      { contractDate: "2025-09-23", price: 0, isPriceWithheld: false },
+      { contractDate: "2019-01-02", price: 900000, isPriceWithheld: true, agencyName: "X" },
+      { settlementDate: "2001-03-04", price: 300000 },
+    ],
+  }
+  assert.deepEqual(mapSales(body), {
+    sales: [
+      { date: "2025-09-23", price: null, priceWithheld: false, agency: null },
+      { date: "2019-01-02", price: null, priceWithheld: true, agency: "X" },
+      { date: "2012-09-08", price: 1442000, priceWithheld: false, agency: "McGrath Leichhardt" },
+      { date: "2001-03-04", price: 300000, priceWithheld: false, agency: null },
+    ],
+  })
+  assert.deepEqual(mapSales({}), { sales: [] })
+  assert.deepEqual(mapSales(null), { sales: [] })
 })

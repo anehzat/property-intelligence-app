@@ -1,6 +1,7 @@
 import type { APIGatewayProxyEventV2 } from "aws-lambda"
 import { GetSecretValueCommand, SecretsManagerClient } from "@aws-sdk/client-secrets-manager"
 import { createCotality, type Creds } from "./cotality.ts"
+import { createActiveIds } from "./off-market.ts"
 import { handle, skipEmailsFrom } from "./dispatch.ts"
 import { loadLegal, type LegalSection } from "./legal.ts"
 import { createRpAuth, type AuthCreds } from "./rpdata-auth.ts"
@@ -51,6 +52,8 @@ async function loadAuthCreds(): Promise<AuthCreds> {
 
 // Module scope: the token and locality caches live as long as the Lambda container.
 const cotality = createCotality(loadCreds)
+// One per Lambda instance, so the for-sale id cache outlives a request.
+const activeIds = createActiveIds(cotality)
 const tokens = createTokenManager({
   store: createDynamoStore({
     linksTable: process.env.LINKS_TABLE ?? "",
@@ -83,5 +86,6 @@ export async function handler(event: APIGatewayProxyEventV2) {
     redirectOrigins,
     silent: silentFrom(secret),
     legal,
+    activeIds,
   }))
 }

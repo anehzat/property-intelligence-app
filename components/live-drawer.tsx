@@ -5,8 +5,9 @@ import { Bath, BedDouble, Bookmark, Car, Info, LandPlot, Loader2, MapPin, Phone,
 import { useN3X7 } from "@/lib/store"
 import { getIdToken } from "@/lib/auth"
 import { config, features } from "@/lib/config"
-import { campaignUrl, fetchLive, isLiveCampaign, LiveError } from "@/lib/live"
-import type { LiveCampaign } from "@/lib/types"
+import { campaignUrl, fetchLive, isLiveCampaign, isLiveSales, LiveError, salesUrl } from "@/lib/live"
+import { formatPrice } from "@/lib/format"
+import type { LiveCampaign, LiveSale } from "@/lib/types"
 import { Sheet, SheetContent } from "@/components/ui/sheet"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -20,6 +21,46 @@ type CampaignState =
   | { status: "ok"; campaign: LiveCampaign }
   | { status: "none" }
   | { status: "error"; message: string }
+
+type SalesState =
+  | { status: "loading" }
+  | { status: "ok"; sales: LiveSale[] }
+  | { status: "error"; message: string }
+
+const saleDate = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-AU") : "Date unknown")
+const salePrice = (s: LiveSale) => (s.priceWithheld ? "Price withheld" : s.price !== null ? formatPrice(s.price) : "Price unknown")
+
+function SalesHistory({ state }: { state: SalesState }) {
+  if (state.status === "loading") {
+    return (
+      <p className="flex items-center gap-2 text-xs text-muted-foreground">
+        <Loader2 className="size-3.5 animate-spin" />
+        Loading sales history…
+      </p>
+    )
+  }
+  if (state.status === "error") return <p role="alert" className="text-xs text-destructive">{state.message}</p>
+  if (state.sales.length === 0) return <p className="text-xs text-muted-foreground">No recorded sales</p>
+  const [last, ...rest] = state.sales.slice(0, 5)
+  return (
+    <div className="space-y-2">
+      <p className="rounded-xl border border-border p-3 text-sm text-foreground">
+        Last sold {saleDate(last.date)} · {salePrice(last)}
+        {last.agency && ` · ${last.agency}`}
+      </p>
+      {rest.length > 0 && (
+        <ul className="space-y-1 text-xs text-muted-foreground">
+          {rest.map((s, i) => (
+            <li key={i}>
+              {saleDate(s.date)} · {salePrice(s)}
+              {s.agency && ` · ${s.agency}`}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
 
 function Tile({ icon: Icon, label, value }: { icon: typeof BedDouble; label: string; value: string }) {
   return (
@@ -55,10 +96,33 @@ export function LiveDrawer() {
   const station = useMemo(() => (l ? stationFor(l) : null), [l])
   const front = lookup?.status === "ok" ? lookup.value : null
   const [campaign, setCampaign] = useState<CampaignState>({ status: "loading" })
+  const [sales, setSales] = useState<SalesState>({ status: "loading" })
   const clientAuth = rpdata === "skipped"
+  const off = l?.market === "off"
+
+  // Off market: sales history instead of the sale campaign.
+  useEffect(() => {
+    if (!l || l.market !== "off") return
+    let cancelled = false
+    setSales({ status: "loading" })
+    ;(async () => {
+      try {
+        const token = await getIdToken()
+        if (!token) throw new LiveError(401, "Your session has expired. Sign in again.")
+        const r = await fetchLive(salesUrl(config.apiUrl, l.cotalityId, clientAuth), token, isLiveSales)
+        if (!cancelled) setSales({ status: "ok", sales: r.sales })
+      } catch (e) {
+        if (e instanceof LiveError && e.status === 409) markRpDataUnlinked()
+        if (!cancelled) setSales({ status: "error", message: e instanceof Error ? e.message : "Couldn't load sales history." })
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [l, markRpDataUnlinked, clientAuth])
 
   useEffect(() => {
-    if (!l) return
+    if (!l || l.market === "off") return
     let cancelled = false
     setCampaign({ status: "loading" })
     ;(async () => {
@@ -84,7 +148,7 @@ export function LiveDrawer() {
       <SheetContent side="right" className="w-full gap-0 overflow-y-auto bg-background p-0 data-[side=right]:w-full sm:!max-w-lg">
         {l && (
           <>
-            <img src={l.image ?? "/placeholder.svg"} alt={l.address} className="h-60 w-full object-cover" />
+            {!off && <img src={l.image ?? "/placeholder.svg"} alt={l.address} className="h-60 w-full object-cover" />}
             <div className="space-y-5 p-5">
               <div>
                 <div className="flex items-center justify-between gap-2">
@@ -100,6 +164,9 @@ export function LiveDrawer() {
                 </p>
               </div>
 
+              {off ? (
+                <p className="font-mono text-2xl font-semibold text-foreground">Off market</p>
+              ) : (
               <div>
                 <p className="font-mono text-2xl font-semibold text-foreground">{l.priceLabel ?? "Price on request"}</p>
                 <p className="text-xs text-muted-foreground">
@@ -108,6 +175,7 @@ export function LiveDrawer() {
                     .join(" · ")}
                 </p>
               </div>
+              )}
 
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
                 <Tile icon={BedDouble} label="Beds" value={l.beds?.toString() ?? "—"} />
@@ -162,6 +230,12 @@ export function LiveDrawer() {
                 <BuildablePatternsNswOnly state={l.state} />
               )}
 
+              {off ? (
+                <div className="space-y-2">
+                  <h3 className="text-sm font-semibold text-foreground">Sales history</h3>
+                  <SalesHistory state={sales} />
+                </div>
+              ) : (
               <div className="space-y-2">
                 <h3 className="text-sm font-semibold text-foreground">Selling agent</h3>
                 {campaign.status === "loading" && (
@@ -190,6 +264,7 @@ export function LiveDrawer() {
                   <p role="alert" className="text-xs text-destructive">{campaign.message}</p>
                 )}
               </div>
+              )}
 
               <Button
                 className="w-full"

@@ -200,6 +200,12 @@ Resources:
             ApiId: !Ref HttpApi
             Path: /listings/{id}/campaign
             Method: GET
+        Sales:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /listings/{id}/sales
+            Method: GET
         RpDataStatus:
           Type: HttpApi
           Properties:

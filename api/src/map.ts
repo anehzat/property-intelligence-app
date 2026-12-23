@@ -1,4 +1,4 @@
-import type { ListingsResponse, LiveCampaign, LiveListing } from "./types.ts"
+import type { ListingsResponse, LiveCampaign, LiveListing, LiveSales } from "./types.ts"
 
 // Cotality payloads are loosely typed; read them defensively.
 type Json = any
@@ -31,7 +31,7 @@ export function parseLocality(name: string): Place {
   return m ? { suburb: m[1], state: m[2] } : { suburb: name.trim(), state: "" }
 }
 
-export function mapListing(raw: unknown, { suburb, state }: Place): LiveListing | null {
+export function mapListing(raw: unknown, { suburb, state }: Place, market: "on" | "off" = "on"): LiveListing | null {
   const p: Json = (raw as Json)?.propertySummary
   const id = num(p?.id)
   const lat = num(p?.coordinate?.latitude)
@@ -59,10 +59,11 @@ export function mapListing(raw: unknown, { suburb, state }: Place): LiveListing 
     agentName: str(otm.agent),
     agency: str(otm.agency),
     image: str(p.propertyPhoto?.mediumPhotoUrl),
+    market,
   }
 }
 
-export function mapSearch(body: unknown, place: Place, page: number): ListingsResponse {
+export function mapSearch(body: unknown, place: Place, page: number, market: "on" | "off" = "on"): ListingsResponse {
   const b = body as Json
   const list: unknown[] = Array.isArray(b?._embedded?.propertySummaryList)
     ? b._embedded.propertySummaryList
@@ -74,8 +75,9 @@ export function mapSearch(body: unknown, place: Place, page: number): ListingsRe
     totalPages: num(b?.page?.totalPages) ?? 0,
     total: num(b?.page?.totalElements) ?? 0,
     listings: list
-      .map((x) => mapListing(x, place))
+      .map((x) => mapListing(x, place, market))
       .filter((x): x is LiveListing => x !== null),
+    market,
   }
 }
 
@@ -92,4 +94,21 @@ export function mapCampaign(body: unknown): LiveCampaign | null {
     auctionDate: str(c.auctionDate),
     daysOnMarket: num(c.daysOnMarket),
   }
+}
+
+export function mapSales(body: unknown): LiveSales {
+  const list: Json[] = (body as Json)?.saleList
+  if (!Array.isArray(list)) return { sales: [] }
+  const sales = list.map((s) => {
+    const withheld = s?.isPriceWithheld === true
+    const price = num(s?.price)
+    return {
+      date: str(s?.contractDate) ?? str(s?.settlementDate),
+      price: withheld || !price ? null : price,
+      priceWithheld: withheld,
+      agency: str(s?.agencyName),
+    }
+  })
+  // ISO dates sort as strings; undated sales go last.
+  return { sales: sales.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "")) }
 }
