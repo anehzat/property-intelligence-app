@@ -22,6 +22,7 @@ import { formatPriceShort } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { liveMarkerLabel } from "@/lib/live"
 import { PlanningOverlay } from "./planning-overlay"
+import { markProgrammaticMove, SearchAreaButton } from "./search-area-button"
 import { layerColors } from "@/lib/layer-colors"
 
 
@@ -125,15 +126,22 @@ function MapController() {
   useEffect(() => {
     if (!selectedId) return
     const p = properties.find((x) => x.id === selectedId)
-    if (p) map.flyTo([p.lat, p.lng], 16, { duration: 0.8 })
+    if (p) {
+      markProgrammaticMove(map)
+      map.flyTo([p.lat, p.lng], 16, { duration: 0.8 })
+    }
   }, [map, selectedId])
 
   useEffect(() => {
-    if (flyTarget) map.flyTo(flyTarget.center, flyTarget.zoom, { duration: 0.9 })
+    if (!flyTarget) return
+    markProgrammaticMove(map)
+    map.flyTo(flyTarget.center, flyTarget.zoom, { duration: 0.9 })
   }, [map, flyTarget])
 
   useEffect(() => {
-    if (selectedLive) map.flyTo([selectedLive.lat, selectedLive.lng], 16, { duration: 0.8 })
+    if (!selectedLive) return
+    markProgrammaticMove(map)
+    map.flyTo([selectedLive.lat, selectedLive.lng], 16, { duration: 0.8 })
   }, [map, selectedLive])
   return null
 }
@@ -385,6 +393,7 @@ export default function PropertyMap() {
         </MarkerClusterGroup>
 
         <MapController />
+        <SearchAreaButton />
         <MapControls />
         <MapLegend overlayStatus={overlayStatus} />
       </MapContainer>
