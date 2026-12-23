@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { buildablePatterns, caveatFor, designsSummary, formatRange, minimumsFor, patterns, smallestMinimums } from "./pattern-book.ts"
+import { bedroomBounds, buildablePatterns, caveatFor, designsSummary, formatRange, minimumsFor, offersThreeBed, patterns, smallestMinimums, threeBedLabel } from "./pattern-book.ts"
 import type { PlanningArea } from "./planning-area.ts"
 
 type L = { landSize: number | null; frontage: number | null }
@@ -191,4 +191,25 @@ test("designsSummary counts open and dimmed rows without promising approval", ()
   assert.equal(designsSummary([], false), "Land size unknown")
   const one = buildablePatterns({ landSize: 450, frontage: 12 }, "lmr", R2)
   assert.equal(designsSummary(one, true), "3 designs fit")
+})
+
+test("bedroomBounds reads Pattern Book bedroom labels; Studio counts as 0", () => {
+  assert.deepEqual(bedroomBounds("2-4"), { min: 2, max: 4 })
+  assert.deepEqual(bedroomBounds("Studio-4"), { min: 0, max: 4 })
+  assert.deepEqual(bedroomBounds("0-3"), { min: 0, max: 3 })
+  assert.deepEqual(bedroomBounds("3"), { min: 3, max: 3 })
+})
+
+test("threeBedLabel keeps only the 3+ bedroom part of a design's range", () => {
+  assert.equal(threeBedLabel(byId("semis-02")), "3-4")
+  assert.equal(threeBedLabel(byId("row-homes-01")), "3")
+  assert.equal(threeBedLabel(byId("manor-homes-01")), "3")
+  assert.equal(threeBedLabel(byId("semis-01")), "3-4")
+  const small = { ...byId("semis-02"), bedrooms: "1-2" }
+  assert.equal(threeBedLabel(small), null)
+  assert.equal(offersThreeBed(small), false)
+})
+
+test("every Pattern Book design offers a 3+ bedroom option today", () => {
+  assert.ok(patterns.every(offersThreeBed))
 })

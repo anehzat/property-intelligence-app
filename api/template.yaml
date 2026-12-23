@@ -9,6 +9,21 @@ Parameters:
   SecretId:
     Type: String
     Default: n3x7/cotality
+  DigestSuburbs:
+    Type: String
+    Description: Semicolon-separated suburbs for the daily digest.
+    Default: Marrickville NSW 2204;Dulwich Hill NSW 2203;Petersham NSW 2049;Leichhardt NSW 2040
+  DigestTo:
+    Type: String
+    Description: Comma-separated digest recipients (each must be SES-verified while SES is in the sandbox).
+    Default: anehzat@eronka.com,trong@eronka.com
+  DigestFrom:
+    Type: String
+    Default: trong@eronka.com
+  DigestAlertTo:
+    Type: String
+    Description: Who hears about a failed digest run.
+    Default: trong@eronka.com
 
 Resources:
   UserPool:
@@ -236,6 +251,101 @@ Resources:
             ApiId: !Ref HttpApi
             Path: /legal/disclaimers
             Method: GET
+
+  # Daily opportunity digest: 08:00 Sydney, for-sale lots where a 3+ bedroom Pattern Book design fits.
+  DigestSeen:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: n3x7-digest-seen
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: propertyId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: propertyId
+          KeyType: HASH
+      SSESpecification:
+        SSEEnabled: true
+
+  DigestLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/n3x7-digest
+      RetentionInDays: 30
+
+  DigestFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: DigestLogGroup
+    Properties:
+      FunctionName: n3x7-digest
+      CodeUri: dist/
+      Handler: digest.handler
+      Runtime: nodejs22.x
+      Architectures: [arm64]
+      MemorySize: 512
+      Timeout: 600
+      # The scheduler invokes asynchronously; Lambda would otherwise retry a failed run twice and repeat the alert email.
+      EventInvokeConfig:
+        MaximumRetryAttempts: 0
+      Environment:
+        Variables:
+          SECRET_ID: !Ref SecretId
+          SEEN_TABLE: !Ref DigestSeen
+          DIGEST_SUBURBS: !Ref DigestSuburbs
+          DIGEST_TO: !Ref DigestTo
+          DIGEST_FROM: !Ref DigestFrom
+          DIGEST_ALERT_TO: !Ref DigestAlertTo
+          DIGEST_LOGO_URL: https://next.eronka.com/cotality-logo.png
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: !Sub arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${SecretId}-*
+            - Effect: Allow
+              Action:
+                - dynamodb:BatchGetItem
+                - dynamodb:PutItem
+              Resource: !GetAtt DigestSeen.Arn
+            - Effect: Allow
+              Action: ses:SendEmail
+              Resource: !Sub arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/*
+
+  DigestScheduleRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: scheduler.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: invoke-digest
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt DigestFunction.Arn
+
+  DigestSchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Name: n3x7-digest-daily
+      Description: N3X7 opportunity digest, 08:00 Sydney time
+      ScheduleExpression: cron(0 8 * * ? *)
+      ScheduleExpressionTimezone: Australia/Sydney
+      FlexibleTimeWindow:
+        Mode: "OFF"
+      Target:
+        Arn: !GetAtt DigestFunction.Arn
+        RoleArn: !GetAtt DigestScheduleRole.Arn
+        # A failed run already emailed the alert; retrying could double-send the digest.
+        RetryPolicy:
+          MaximumRetryAttempts: 0
 
 Outputs:
   ApiUrl:

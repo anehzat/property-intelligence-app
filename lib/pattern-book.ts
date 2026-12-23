@@ -340,3 +340,21 @@ export function formatRange(x: Range, unit = ""): string {
   const s = x.min === x.max ? `${x.min}` : `${x.min}–${x.max}`
   return unit ? `${s} ${unit}` : s
 }
+
+/** "2-4", "Studio-4", "0-3" or "3" as a range; Studio counts as 0 bedrooms. */
+export function bedroomBounds(label: string): Range {
+  const [a, b = a] = label.split("-").map((s) => (/^studio$/i.test(s.trim()) ? 0 : Number(s)))
+  return r(a, b)
+}
+
+/** The design can be built with homes of 3 or more bedrooms. */
+export function offersThreeBed(p: PatternDesign): boolean {
+  return bedroomBounds(p.bedrooms).max >= 3
+}
+
+/** The 3+ bedroom part of the design's range, e.g. "2-4" → "3-4" and "1-3" → "3"; null when it has none. */
+export function threeBedLabel(p: PatternDesign): string | null {
+  const { max } = bedroomBounds(p.bedrooms)
+  if (max < 3) return null
+  return max === 3 ? "3" : `3-${max}`
+}

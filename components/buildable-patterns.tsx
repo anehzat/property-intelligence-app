@@ -11,7 +11,7 @@ import {
   Loader2,
   ShieldAlert,
 } from "lucide-react"
-import { buildablePatterns, designsSummary, formatRange, smallestMinimums, type Lot, type PatternFit } from "@/lib/pattern-book"
+import { buildablePatterns, designsSummary, formatRange, offersThreeBed, smallestMinimums, threeBedLabel, type Lot, type PatternFit } from "@/lib/pattern-book"
 import type { PlanningArea } from "@/lib/planning-area"
 import { siteChecksFor, verdict, type Restriction, type SiteChecks } from "@/lib/site-checks"
 import { cn } from "@/lib/utils"
@@ -71,7 +71,8 @@ export function BuildablePatterns({
   const checks = useSiteChecks(at.lat, at.lng)
   const fitArea: PlanningArea = area === "loading" ? "unknown" : area
   const zoning = checks.status === "ok" ? checks.checks.controls.zoning : null
-  const fits = buildablePatterns(lot, fitArea, zoning)
+  // Only designs that can be built with homes of 3+ bedrooms, which is what investors ask for.
+  const fits = buildablePatterns(lot, fitArea, zoning).filter((f) => offersThreeBed(f.pattern))
 
   return (
     <div className="space-y-4">
@@ -304,7 +305,7 @@ function PatternRow({ f }: { f: PatternFit }) {
               )}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              {formatRange(f.dwellings)} dwellings · {formatRange(p.storeys)} storeys · min {formatRange(set.lotArea, "m²")},{" "}
+              {threeBedLabel(p)} bed · {formatRange(f.dwellings)} dwellings · {formatRange(p.storeys)} storeys · min {formatRange(set.lotArea, "m²")},{" "}
               {formatRange(set.lotWidth, "m")} wide
               {set.cornerWidth !== undefined && ` (${set.cornerWidth} m corner/rear-lane)`}
             </p>
@@ -341,7 +342,7 @@ function metricRows(f: PatternFit): [string, string][] {
   const { pattern: p, minimums: set } = f
   const rows: [string, string | undefined][] = [
     ["Dwellings", formatRange(f.dwellings)],
-    ["Bedrooms", p.bedrooms],
+    ["Bedrooms", threeBedLabel(p) ?? p.bedrooms],
     ["Bathrooms", p.bathroomsPerDwelling && formatRange(p.bathroomsPerDwelling)],
     ["Floor area / dwelling", p.floorAreaPerDwelling !== undefined ? `${p.floorAreaPerDwelling} m²` : undefined],
     ["GFA", p.gfa && formatRange(p.gfa, "m²")],
