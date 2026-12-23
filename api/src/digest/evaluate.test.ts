@@ -91,3 +91,13 @@ test("mapLimit keeps order and never runs more than the limit at once", async ()
   assert.deepEqual(out, [50, 10, 40, 20, 30, 0])
   assert.equal(peak, 2)
 })
+
+test("a strata unit never qualifies: its land size is the whole scheme's lot", async () => {
+  for (const address of ["5/27 William Street Leichhardt NSW 2040", "12A/3 Smith St Petersham NSW 2049", "Unit 4 10 King St Marrickville NSW 2204"]) {
+    const e = await evaluateListing(listing({ address, landSize: 698 }), deps())
+    assert.equal(e.qualifies, false, address)
+    assert.ok(e.flags.includes("Strata unit"), address)
+  }
+  assert.equal((await evaluateListing(listing({ address: "27 William Street Leichhardt NSW 2040" }), deps())).qualifies, true)
+  assert.equal((await evaluateListing(listing({ address: "27-29 William Street Leichhardt NSW 2040" }), deps())).qualifies, true)
+})

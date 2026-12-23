@@ -41,6 +41,11 @@ export interface Evaluation {
   qualifies: boolean
 }
 
+/** "5/27 William St" or "Unit 4 10 King St": one unit of a strata scheme, whose land size is the whole scheme's lot. */
+export function isStrataUnit(address: string): boolean {
+  return /^\s*\d+[a-z]?\s*\//i.test(address) || /^\s*(unit|apartment|apt|villa|townhouse|flat|suite)\b/i.test(address)
+}
+
 export async function evaluateListing(l: LiveListing, deps: EvalDeps): Promise<Evaluation> {
   const [area, frontage, checks] = await Promise.all([
     deps.area(l.lat, l.lng).catch((): PlanningArea => "unknown"),
@@ -54,8 +59,10 @@ export async function evaluateListing(l: LiveListing, deps: EvalDeps): Promise<E
   if (checksFailed) flags.push("Zoning not checked")
   if (area === "unknown") flags.push("LMR/TOD not checked")
   if (frontage === null) flags.push("Frontage not checked")
+  const strata = isStrataUnit(l.address)
+  if (strata) flags.push("Strata unit")
 
-  const designs = checksFailed
+  const designs = checksFailed || strata
     ? []
     : buildablePatterns({ landSize: l.landSize, frontage }, area, zoning)
         .filter((f) => f.caveat === null && offersThreeBed(f.pattern))
