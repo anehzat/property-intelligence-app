@@ -24,6 +24,7 @@ import {
 import { ScoreRing, ScoreBar } from "./score-card"
 import { ContractRequestPanel } from "./contract-request"
 import { BuildablePatterns } from "./buildable-patterns"
+import { areaFromFlags } from "@/lib/planning-area"
 import { Sheet, SheetContent } from "@/components/ui/sheet"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -215,7 +216,7 @@ export function PropertyDrawer() {
 
               <BuildablePatterns
                 lot={{ landSize: p.landSize, frontage: p.frontage }}
-                inLmrOrTod={p.lmr || p.tod}
+                area={areaFromFlags(p)}
                 at={{ lat: p.lat, lng: p.lng }}
               />
 

@@ -11,14 +11,10 @@ import {
   Loader2,
   ShieldAlert,
 } from "lucide-react"
-import { buildablePatterns, formatRange, patterns, type Lot, type PatternDesign } from "@/lib/pattern-book"
+import { buildablePatterns, formatRange, smallestMinimums, type Lot, type PatternFit } from "@/lib/pattern-book"
+import type { PlanningArea } from "@/lib/planning-area"
 import { siteChecksFor, verdict, type Restriction, type SiteChecks } from "@/lib/site-checks"
 import { cn } from "@/lib/utils"
-
-const smallest = {
-  area: Math.min(...patterns.map((p) => p.minLotArea.min)),
-  width: Math.min(...patterns.map((p) => p.minLotWidth.min)),
-}
 
 type ChecksState = { status: "loading" } | { status: "ok"; checks: SiteChecks } | { status: "error" }
 
@@ -60,24 +56,26 @@ export function BuildablePatternsNswOnly({ state }: { state: string }) {
 /**
  * "What you can build", in two steps: (1) LEP controls and the NSW Housing Pattern Book designs whose minimum
  * lot area and width this lot meets, then (2) land restrictions from NSW planning layers.
- * `inLmrOrTod` is undefined when the planning area isn't known (live listings).
+ * `area` picks the Pattern Book minimums (LMR/TOD or outside); while it loads, the stricter outside set is used.
  */
 export function BuildablePatterns({
   lot,
-  inLmrOrTod,
+  area,
   at,
 }: {
   lot: Lot
-  inLmrOrTod?: boolean
+  area: PlanningArea | "loading"
   at: { lat: number; lng: number }
 }) {
-  const fits = buildablePatterns(lot)
   const hasArea = lot.landSize !== null && lot.landSize > 0
   const checks = useSiteChecks(at.lat, at.lng)
+  const fitArea: PlanningArea = area === "loading" ? "unknown" : area
+  const zoning = checks.status === "ok" ? checks.checks.controls.zoning : null
+  const fits = buildablePatterns(lot, fitArea, zoning)
 
   return (
     <div className="space-y-4">
-      <Verdict hasArea={hasArea} fits={fits.length} checks={checks} />
+      <Verdict hasArea={hasArea} fits={fits} areaLoading={area === "loading"} checks={checks} />
       <div>
         <h3 className="mb-1 flex items-center gap-2 text-sm font-semibold text-foreground">
           <Building2 className="size-4 text-primary" />
@@ -85,7 +83,7 @@ export function BuildablePatterns({
           What you can build
         </h3>
         {checks.status === "ok" && <Controls checks={checks.checks} />}
-        <Patterns lot={lot} inLmrOrTod={inLmrOrTod} />
+        <Patterns lot={lot} fits={fits} area={area} />
       </div>
       <div>
         <h3 className="mb-2.5 flex items-center gap-2 text-sm font-semibold text-foreground">
@@ -111,12 +109,26 @@ function plural(n: number, word: string) {
   return `${n} ${word}${n === 1 ? "" : "s"}`
 }
 
-function Verdict({ hasArea, fits, checks }: { hasArea: boolean; fits: number; checks: ChecksState }) {
-  const designs = !hasArea ? "Land size unknown" : fits ? `${plural(fits, "design")} fit` : "No design fits"
-  if (checks.status !== "ok") {
+function Verdict({
+  hasArea,
+  fits,
+  areaLoading,
+  checks,
+}: {
+  hasArea: boolean
+  fits: PatternFit[]
+  areaLoading: boolean
+  checks: ChecksState
+}) {
+  const open = fits.filter((f) => f.caveat === null).length
+  const dimmed = fits.length - open
+  const designs = !hasArea
+    ? "Land size unknown"
+    : (open ? `${plural(open, "design")} fit` : "No design fits") + (dimmed ? ` · ${dimmed} need council approval` : "")
+  if (checks.status !== "ok" || areaLoading) {
     return (
       <div className="flex items-center gap-2.5 rounded-xl border border-border p-3 text-sm text-foreground">
-        {checks.status === "loading" ? (
+        {checks.status === "loading" || areaLoading ? (
           <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
         ) : (
           <HelpCircle className="size-4 shrink-0 text-muted-foreground" />
@@ -124,7 +136,11 @@ function Verdict({ hasArea, fits, checks }: { hasArea: boolean; fits: number; ch
         <span>
           <span className="font-semibold">{designs}</span>
           <span className="text-muted-foreground">
-            {checks.status === "loading" ? " · checking land restrictions…" : " · couldn't check land restrictions"}
+            {areaLoading
+              ? " · checking LMR/TOD area…"
+              : checks.status === "loading"
+                ? " · checking land restrictions…"
+                : " · couldn't check land restrictions"}
           </span>
         </span>
       </div>
@@ -136,7 +152,7 @@ function Verdict({ hasArea, fits, checks }: { hasArea: boolean; fits: number; ch
     : unknown
       ? `couldn't check ${unknown} of ${checks.checks.restrictions.length - 1}`
       : "no mapped restrictions"
-  const good = affected.length === 0 && unknown === 0 && fits > 0
+  const good = affected.length === 0 && unknown === 0 && open > 0
   return (
     <div
       className={cn(
@@ -227,16 +243,19 @@ function RestrictionRow({ r }: { r: Restriction }) {
   )
 }
 
-function Patterns({ lot, inLmrOrTod }: { lot: Lot; inLmrOrTod?: boolean }) {
-  const fits = buildablePatterns(lot)
+function Patterns({ lot, fits, area }: { lot: Lot; fits: PatternFit[]; area: PlanningArea | "loading" }) {
   const hasArea = lot.landSize !== null && lot.landSize > 0
   const widthUnchecked = fits.some((f) => f.widthUnchecked)
-  const hasMidRise = fits.some((f) => f.pattern.scale === "mid-rise")
+  const insideArea = area === "lmr" || area === "tod"
+  const smallest = smallestMinimums(insideArea ? area : "outside")
 
   return (
     <div>
-      <p className="mb-2.5 text-xs text-muted-foreground">
-        NSW Housing Pattern Book designs that fit this lot on minimum lot size alone.
+      <p className="mb-2.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+        NSW Housing Pattern Book designs that fit this lot on minimum lot size.
+        <Chip className={insideArea ? "bg-primary/12 text-primary" : "bg-secondary text-muted-foreground"}>
+          {insideArea ? "LMR minimums" : "Outside-LMR minimums"}
+        </Chip>
       </p>
 
       {!hasArea ? (
@@ -245,33 +264,35 @@ function Patterns({ lot, inLmrOrTod }: { lot: Lot; inLmrOrTod?: boolean }) {
         </p>
       ) : fits.length === 0 ? (
         <p className="rounded-xl border border-border p-3 text-xs text-muted-foreground">
-          Below the smallest Pattern Book minimum ({smallest.area} m² and {smallest.width} m wide).
+          Below the smallest Pattern Book minimum here ({smallest.area} m² and {smallest.width} m wide).
         </p>
       ) : (
         <ul className="space-y-2">
           {fits.map((f) => (
-            <PatternRow key={f.pattern.id} p={f.pattern} fitsLargest={f.fitsLargest} />
+            <PatternRow key={`${f.pattern.id}:${f.variant}`} f={f} />
           ))}
         </ul>
       )}
 
-      {hasArea && fits.length > 0 && (
+      {hasArea && (
         <ul className="mt-2.5 list-disc space-y-1 pl-4 text-[11px] text-muted-foreground">
-          {widthUnchecked && <li>Frontage unknown: checked on lot area only.</li>}
-          {hasMidRise && inLmrOrTod === false && (
-            <li className="text-warning">Outside LMR and TOD areas, where mid-rise patterns don't apply.</li>
+          {area === "unknown" && (
+            <li className="text-warning">Couldn&apos;t check LMR/TOD area, showing outside-LMR minimums.</li>
           )}
-          <li>Low-rise minimums are for LMR housing areas. The LEP minimum lot size is shown above, not applied.</li>
+          {widthUnchecked && <li>Frontage unknown: checked on lot area only.</li>}
+          <li>The LEP minimum lot size is shown above, not applied.</li>
         </ul>
       )}
     </div>
   )
 }
 
-function PatternRow({ p, fitsLargest }: { p: PatternDesign; fitsLargest: boolean }) {
+function PatternRow({ f }: { f: PatternFit }) {
+  const { pattern: p, minimums: set } = f
+  const dual = f.variant === "dual-occupancy"
   return (
     <li>
-      <details className="group glass rounded-xl">
+      <details className={cn("group glass rounded-xl", f.caveat && "opacity-60")}>
         <summary className="flex cursor-pointer list-none items-center gap-3 p-3 [&::-webkit-details-marker]:hidden">
           <div className="min-w-0 flex-1">
             <p className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-foreground">
@@ -279,21 +300,24 @@ function PatternRow({ p, fitsLargest }: { p: PatternDesign; fitsLargest: boolean
               <Chip className={p.scale === "mid-rise" ? "bg-primary/12 text-primary" : "bg-success/12 text-success"}>
                 {p.scale === "mid-rise" ? "Mid-rise" : "Low-rise"}
               </Chip>
+              {dual && <Chip className="bg-secondary text-muted-foreground">Dual occupancy</Chip>}
               {p.kind === "corner-lot-apartments" && <Chip className="bg-secondary text-muted-foreground">Corner lot</Chip>}
-              {p.scale === "mid-rise" && fitsLargest && (
+              {p.scale === "mid-rise" && f.fitsLargest && !f.caveat && (
                 <Chip className="bg-success/12 text-success">All options fit</Chip>
               )}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              {formatRange(p.dwellings)} dwellings · {formatRange(p.storeys)} storeys · min{" "}
-              {formatRange(p.minLotArea, "m²")}, {formatRange(p.minLotWidth, "m")} wide
+              {formatRange(f.dwellings)} dwellings · {formatRange(p.storeys)} storeys · min {formatRange(set.lotArea, "m²")},{" "}
+              {formatRange(set.lotWidth, "m")} wide
+              {set.cornerWidth !== undefined && ` (${set.cornerWidth} m corner/rear-lane)`}
             </p>
+            {f.caveat && <p className="mt-0.5 text-[11px] text-warning">{f.caveat}</p>}
           </div>
           <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
         </summary>
         <div className="border-t border-border px-3 pt-2 pb-3">
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
-            {metricRows(p).map(([label, value]) => (
+            {metricRows(f).map(([label, value]) => (
               <div key={label} className="flex justify-between gap-2">
                 <dt className="text-muted-foreground">{label}</dt>
                 <dd className="text-right font-mono text-foreground">{value}</dd>
@@ -315,9 +339,11 @@ function PatternRow({ p, fitsLargest }: { p: PatternDesign; fitsLargest: boolean
   )
 }
 
-function metricRows(p: PatternDesign): [string, string][] {
+/** Key metrics of the design, with lot minimums, max FSR and height for this area. */
+function metricRows(f: PatternFit): [string, string][] {
+  const { pattern: p, minimums: set } = f
   const rows: [string, string | undefined][] = [
-    ["Dwellings", formatRange(p.dwellings)],
+    ["Dwellings", formatRange(f.dwellings)],
     ["Bedrooms", p.bedrooms],
     ["Bathrooms", p.bathroomsPerDwelling && formatRange(p.bathroomsPerDwelling)],
     ["Floor area / dwelling", p.floorAreaPerDwelling !== undefined ? `${p.floorAreaPerDwelling} m²` : undefined],
@@ -325,10 +351,13 @@ function metricRows(p: PatternDesign): [string, string][] {
     ["Efficiency", p.efficiency && `${formatRange(p.efficiency)}%`],
     ["Parking / dwelling", p.parkingPerDwelling?.toString()],
     ["Parking / building", p.parkingPerBuilding && formatRange(p.parkingPerBuilding)],
-    ["Min lot area", formatRange(p.minLotArea, "m²")],
-    ["Min lot width", formatRange(p.minLotWidth, "m")],
+    ["Min lot area", formatRange(set.lotArea, "m²")],
+    ["Min lot width", formatRange(set.lotWidth, "m")],
+    ["Corner / rear-lane width", set.cornerWidth !== undefined ? `${set.cornerWidth} m` : undefined],
+    ["Max FSR", set.fsr],
+    ["Max height", set.height],
     ["Storeys", formatRange(p.storeys)],
-    ["FSR", p.fsr.min === p.fsr.max ? `${p.fsr.min}:1` : `${p.fsr.min}:1–${p.fsr.max}:1`],
+    ["Design FSR", p.fsr.min === p.fsr.max ? `${p.fsr.min}:1` : `${p.fsr.min}:1–${p.fsr.max}:1`],
     ["Livability", p.livability],
     ["Site gradient", formatRange(p.siteGradient, "m")],
   ]
