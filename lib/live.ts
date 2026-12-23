@@ -1,7 +1,7 @@
 import type { ListingsResponse, LiveCampaign, LiveListing } from "./types"
 
 // Suggested in the search bar; Cotality accepts any Australian suburb.
-export const LIVE_SUBURBS = ["Glebe", "Blacktown", "Quakers Hill", "Seven Hills"] as const
+export const LIVE_SUBURBS = ["Sydney CBD", "Glebe", "Blacktown", "Quakers Hill", "Seven Hills"] as const
 export const LIVE_TYPES = [
   { id: "HOUSE", label: "House" },
   { id: "UNIT", label: "Unit" },
@@ -18,6 +18,14 @@ export function liveSuburbQuery(text: string): string | null {
   return q.length >= 2 && q.length <= 60 && /^[\p{L}\d][\p{L}\d '.,-]*$/u.test(q) ? q : null
 }
 
+// Names people use that Cotality has no locality for, mapped to the one it does ("Sydney" → Sydney NSW 2000).
+const SUBURB_ALIASES: Record<string, string> = { "sydney cbd": "Sydney" }
+
+/** The suburb text to send to the API: Cotality's name for a known nickname, otherwise the text as given. */
+export function apiSuburb(suburb: string): string {
+  return SUBURB_ALIASES[suburb.trim().replace(/\s+/g, " ").toLowerCase()] ?? suburb
+}
+
 export interface LiveQuery {
   suburb: string
   types: string[]
@@ -25,12 +33,12 @@ export interface LiveQuery {
   page: number
 }
 
-export const defaultLiveQuery: LiveQuery = { suburb: "Blacktown", types: [], minLandArea: 0, page: 0 }
+export const defaultLiveQuery: LiveQuery = { suburb: "Sydney CBD", types: [], minLandArea: 0, page: 0 }
 
 const trim = (base: string) => base.replace(/\/+$/, "")
 
 export function listingsUrl(base: string, q: LiveQuery, clientAuth = false): string {
-  const p = new URLSearchParams({ suburb: q.suburb, page: String(q.page) })
+  const p = new URLSearchParams({ suburb: apiSuburb(q.suburb), page: String(q.page) })
   if (q.types.length) p.set("types", q.types.join(","))
   if (q.minLandArea > 0) p.set("minLandArea", String(q.minLandArea))
   // Asks the API for the shared client credentials instead of the user's RP Data link.
