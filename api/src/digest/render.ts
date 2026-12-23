@@ -119,7 +119,7 @@ ${flags.length ? `<div style="font-size:12px;color:${C.flag};margin-top:4px">Che
     )
     .join("")
 
-  const html = `<!doctype html><html><body style="margin:0;padding:0;background:#ffffff">
+  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head><body style="margin:0;padding:0;background:#ffffff">
 <div style="max-width:680px;margin:0 auto;padding:16px;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:${C.text}">
 <h2 style="font-size:18px;margin:0 0 4px">Development opportunities · ${esc(date)}</h2>
 <p style="font-size:13px;color:${C.muted};margin:0 0 8px">For-sale houses and land where an NSW Housing Pattern Book design with 3+ bedroom homes fits the lot (minimum lot area and width), with zoning that allows it. Land restrictions are listed to check, not excluded. Indicative only, not a substitute for a Section 10.7 planning certificate.</p>

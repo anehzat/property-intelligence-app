@@ -84,3 +84,7 @@ test("text part lists every qualifying address and the legal footer is present w
   assert.match(html, /<img[^>]+src="https:\/\/next\.eronka\.com\/cotality-logo\.png"/)
   assert.match(text, /Data is general in nature\./)
 })
+
+test("html declares utf-8, so · and m² survive clients that ignore the MIME charset", () => {
+  assert.match(renderDigest(base).html, /^<!doctype html><html><head><meta charset="utf-8">/)
+})
