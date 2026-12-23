@@ -23,6 +23,10 @@ export interface CotalityClient {
   suggestLocality(query: string, userToken?: string): Promise<Locality>
   searchForSale(localityId: number, q: ListingsQuery, userToken?: string): Promise<unknown>
   saleCampaign(propertyId: number, userToken?: string): Promise<unknown>
+  /** Every property in a locality matching the filters, for sale or not. */
+  searchAll(localityId: number, q: ListingsQuery, userToken?: string): Promise<unknown>
+  /** Recorded sales of one property. */
+  salesHistory(propertyId: number, userToken?: string): Promise<unknown>
   /** Cotality Content Services (disclaimers, copyright). Always the application token. */
   legalContent(category: "copyrights" | "disclaimers", key: string): Promise<unknown>
 }
@@ -34,11 +38,21 @@ export interface Locality {
 
 const REFRESH_MARGIN_MS = 5 * 60_000
 
-export function searchPath(localityId: number, q: ListingsQuery): string {
-  const params = new URLSearchParams({ activeCampaign: "true", size: "20", page: String(q.page) })
+function filterParams(q: ListingsQuery, extra: Record<string, string> = {}): URLSearchParams {
+  const params = new URLSearchParams({ ...extra, size: "20", page: String(q.page) })
   if (q.types.length) params.set("pTypes", q.types.join(","))
   if (q.minLandArea > 0) params.set("landArea", `${q.minLandArea}-`)
-  return `/search/au/property/locality/${localityId}/otmForSale?${params}`
+  return params
+}
+
+/** Properties currently for sale in a locality. */
+export function searchPath(localityId: number, q: ListingsQuery): string {
+  return `/search/au/property/locality/${localityId}/otmForSale?${filterParams(q, { activeCampaign: "true" })}`
+}
+
+/** Every property in a locality, for sale or not. */
+export function allPropertiesPath(localityId: number, q: ListingsQuery): string {
+  return `/search/au/property/locality/${localityId}?${filterParams(q)}`
 }
 
 export function createCotality(
@@ -120,6 +134,12 @@ export function createCotality(
     },
     saleCampaign(propertyId, userToken) {
       return get(`/property-details/au/properties/${propertyId}/otm/campaign/sales`, userToken)
+    },
+    searchAll(localityId, q, userToken) {
+      return get(allPropertiesPath(localityId, q), userToken)
+    },
+    salesHistory(propertyId, userToken) {
+      return get(`/property-details/au/properties/${propertyId}/sales`, userToken)
     },
     legalContent(category, key) {
       return get(`/content/legal/${category}/${encodeURIComponent(key)}`)

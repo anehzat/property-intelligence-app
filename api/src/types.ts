@@ -46,4 +46,6 @@ export interface ListingsQuery {
   types: string[]
   minLandArea: number
   page: number
+  /** "on": for sale now. "off": every other property matching the filters. */
+  market: "on" | "off"
 }
