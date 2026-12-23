@@ -87,3 +87,13 @@ test("parseSearch returns null without a known suburb", () => {
   assert.equal(parseSearch("Find properties with LMR potential", suburbs), null)
   assert.equal(parseSearch("Bondi", suburbs), null)
 })
+
+test("filterProperties keeps only properties inside bounds (edges inclusive)", () => {
+  const b = { south: -34, west: 151, north: -33, east: 152 }
+  const inside = prop({ id: "in", lat: -33.5, lng: 151.5 })
+  const edge = prop({ id: "edge", lat: -33, lng: 152 })
+  const outside = prop({ id: "out", lat: -32.9, lng: 151.5 })
+  const ids = filterProperties([inside, edge, outside], { ...defaultFilters, bounds: b }).map((p) => p.id)
+  assert.deepEqual(ids, ["in", "edge"])
+  assert.equal(defaultFilters.bounds, null)
+})
