@@ -11,7 +11,7 @@ import {
   Loader2,
   ShieldAlert,
 } from "lucide-react"
-import { buildablePatterns, formatRange, smallestMinimums, type Lot, type PatternFit } from "@/lib/pattern-book"
+import { buildablePatterns, designsSummary, formatRange, smallestMinimums, type Lot, type PatternFit } from "@/lib/pattern-book"
 import type { PlanningArea } from "@/lib/planning-area"
 import { siteChecksFor, verdict, type Restriction, type SiteChecks } from "@/lib/site-checks"
 import { cn } from "@/lib/utils"
@@ -121,10 +121,7 @@ function Verdict({
   checks: ChecksState
 }) {
   const open = fits.filter((f) => f.caveat === null).length
-  const dimmed = fits.length - open
-  const designs = !hasArea
-    ? "Land size unknown"
-    : (open ? `${plural(open, "design")} fit` : "No design fits") + (dimmed ? ` · ${dimmed} need council approval` : "")
+  const designs = designsSummary(fits, hasArea)
   if (checks.status !== "ok" || areaLoading) {
     return (
       <div className="flex items-center gap-2.5 rounded-xl border border-border p-3 text-sm text-foreground">

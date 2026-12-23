@@ -245,6 +245,11 @@ export function minimumsFor(p: PatternDesign, area: PlanningArea): MinSet {
   return inside(area) ? p.minimums.lmr : p.minimums.outside
 }
 
+const NON_RESIDENTIAL = "Zoning may not permit housing"
+/** Zoning is known, mapped, and has no residential (R1–R4) zone, e.g. E4 General Industrial. */
+const nonResidential = (zoning: string[] | null) =>
+  zoning !== null && zoning.length > 0 && !hasZone(zoning, ["R1", "R2", "R3", "R4"])
+
 const MULTI_DWELLING: PatternKind[] = ["terraces", "row-homes", "manor-homes"]
 
 /**
@@ -254,6 +259,7 @@ const MULTI_DWELLING: PatternKind[] = ["terraces", "row-homes", "manor-homes"]
  * permitted in R2 across NSW.
  */
 export function caveatFor(p: PatternDesign, area: PlanningArea, zoning: string[] | null): string | null {
+  if (nonResidential(zoning)) return NON_RESIDENTIAL
   const r3r4 = hasZone(zoning, ["R3", "R4"])
   if (p.scale === "mid-rise") {
     if (!inside(area)) return "Only in LMR and TOD areas"
@@ -295,7 +301,8 @@ export function buildablePatterns(
     const dual = p.dualOcc && (inside(area) ? p.dualOcc.lmr : p.dualOcc.outside)
     if (dual && (!main || caveat !== null) && fits(dual)) {
       out.push({
-        pattern: p, variant: "dual-occupancy", dwellings: r(2), minimums: dual, caveat: null,
+        pattern: p, variant: "dual-occupancy", dwellings: r(2), minimums: dual,
+        caveat: nonResidential(zoning) ? NON_RESIDENTIAL : null,
         widthUnchecked: width === null, fitsLargest: false,
       })
     }
@@ -306,6 +313,15 @@ export function buildablePatterns(
       b.dwellings.max - a.dwellings.max ||
       a.pattern.name.localeCompare(b.pattern.name),
   )
+}
+
+/** Headline count: rows that fit with nothing in the way, and rows dimmed by a caveat. */
+export function designsSummary(fits: PatternFit[], hasArea: boolean): string {
+  if (!hasArea) return "Land size unknown"
+  const open = fits.filter((f) => f.caveat === null).length
+  const dimmed = fits.length - open
+  const plural = (n: number) => `${n} design${n === 1 ? "" : "s"}`
+  return (open ? `${plural(open)} fit` : "No design fits") + (dimmed ? ` · ${dimmed} may not be allowed` : "")
 }
 
 /** The smallest lot any design accepts in this area, for the "below the smallest minimum" message. */

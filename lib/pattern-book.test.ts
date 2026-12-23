@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { buildablePatterns, caveatFor, formatRange, minimumsFor, patterns, smallestMinimums } from "./pattern-book.ts"
+import { buildablePatterns, caveatFor, designsSummary, formatRange, minimumsFor, patterns, smallestMinimums } from "./pattern-book.ts"
 import type { PlanningArea } from "./planning-area.ts"
 
 type L = { landSize: number | null; frontage: number | null }
@@ -167,4 +167,28 @@ test("smallestMinimums follows the area", () => {
 test("formatRange collapses equal ends and adds the unit", () => {
   assert.equal(formatRange({ min: 2, max: 2 }), "2")
   assert.equal(formatRange({ min: 640, max: 1287 }, "m²"), "640–1287 m²")
+})
+
+test("non-residential zoning dims every design, dual-occupancy rows included", () => {
+  const E4 = ["E4 General Industrial"]
+  const msg = "Zoning may not permit housing"
+  for (const area of ["outside", "lmr", "tod"] as const) {
+    const fits = buildablePatterns({ landSize: 700, frontage: 20 }, area, E4)
+    assert.ok(fits.length > 0)
+    assert.ok(fits.every((f) => f.caveat === msg), area)
+  }
+  assert.equal(caveatFor(byId("semis-01"), "outside", ["E3 Productivity Support"]), msg)
+  assert.equal(caveatFor(byId("semis-01"), "outside", ["R2 Low Density Residential", "E4 General Industrial"]), null)
+  assert.equal(caveatFor(byId("semis-01"), "outside", []), null, "no zoning mapped is not evidence of non-residential")
+})
+
+test("designsSummary counts open and dimmed rows without promising approval", () => {
+  const fits = buildablePatterns({ landSize: 2000, frontage: 30 }, "outside", R2)
+  const open = fits.filter((f) => f.caveat === null).length
+  const dimmed = fits.length - open
+  assert.equal(designsSummary(fits, true), `${open} designs fit · ${dimmed} may not be allowed`)
+  assert.equal(designsSummary([], true), "No design fits")
+  assert.equal(designsSummary([], false), "Land size unknown")
+  const one = buildablePatterns({ landSize: 450, frontage: 12 }, "lmr", R2)
+  assert.equal(designsSummary(one, true), "3 designs fit")
 })
