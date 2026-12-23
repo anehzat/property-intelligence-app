@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils"
 import { CotalityDisclaimers, CotalityLogo, OpenInRpData } from "./cotality-legal"
 import { BuildablePatterns, BuildablePatternsNswOnly } from "./buildable-patterns"
 import { siteChecksCover } from "@/lib/site-checks"
+import { planningAreaFor, type PlanningArea } from "@/lib/planning-area"
 import { formatDistance, stationFor } from "@/lib/stations"
 
 type CampaignState =
@@ -90,6 +91,31 @@ function PhoneLink({ label, name, phone }: { label: string; name: string | null;
   )
 }
 
+const AREA_LABEL: Record<PlanningArea | "loading", string> = {
+  lmr: "In LMR housing area",
+  tod: "In TOD area",
+  outside: "Outside LMR and TOD",
+  unknown: "Couldn't check LMR/TOD area",
+  loading: "Checking LMR/TOD area…",
+}
+
+/** LMR/TOD area at a point, from the NSW map layers; null skips the lookup (outside NSW, no listing). */
+function usePlanningArea(at: { lat: number; lng: number } | null): PlanningArea | "loading" {
+  const [state, setState] = useState<{ key: string; area: PlanningArea } | null>(null)
+  const key = at ? `${at.lat},${at.lng}` : ""
+  useEffect(() => {
+    if (!at) return
+    let cancelled = false
+    planningAreaFor(at.lat, at.lng).then((area) => !cancelled && setState({ key, area }))
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+  // A result for another listing never shows on this one.
+  return state && state.key === key ? state.area : "loading"
+}
+
 export function LiveDrawer() {
   const { selectedLive: l, closeLive, isSaved, toggleSaveLive, markRpDataUnlinked, rpdata, liveFrontage } = useN3X7()
   const lookup = l ? liveFrontage[l.id] : undefined
@@ -99,6 +125,7 @@ export function LiveDrawer() {
   const [sales, setSales] = useState<SalesState>({ status: "loading" })
   const clientAuth = rpdata === "skipped"
   const off = l?.market === "off"
+  const area = usePlanningArea(l && siteChecksCover(l.state) ? { lat: l.lat, lng: l.lng } : null)
 
   // Off market: sales history instead of the sale campaign.
   useEffect(() => {
@@ -205,14 +232,12 @@ export function LiveDrawer() {
                 </div>
               )}
 
+              {(siteChecksCover(l.state) || features.score || front?.frontage != null) && (
               <div className="flex items-start gap-2 rounded-xl border border-border p-3 text-xs text-muted-foreground">
                 <Info className="mt-px size-3.5 shrink-0" />
                 <div className="space-y-1">
-                  <p>
-                    {features.score
-                      ? "Not scored yet. N3X7 score and LMR/TOD flags aren't available for live listings."
-                      : "LMR/TOD flags aren't available for live listings yet."}
-                  </p>
+                  {siteChecksCover(l.state) && <p className="font-medium text-foreground">{AREA_LABEL[area]}</p>}
+                  {features.score && <p>Not scored yet. N3X7 score isn&apos;t available for live listings.</p>}
                   {front?.frontage != null && (
                     <>
                       <p>Estimated from NSW cadastre lot and road boundaries.</p>
@@ -223,9 +248,10 @@ export function LiveDrawer() {
                   )}
                 </div>
               </div>
+              )}
 
               {siteChecksCover(l.state) ? (
-                <BuildablePatterns lot={{ landSize: l.landSize, frontage: front?.frontage ?? null }} at={{ lat: l.lat, lng: l.lng }} />
+                <BuildablePatterns lot={{ landSize: l.landSize, frontage: front?.frontage ?? null }} area={area} at={{ lat: l.lat, lng: l.lng }} />
               ) : (
                 <BuildablePatternsNswOnly state={l.state} />
               )}
