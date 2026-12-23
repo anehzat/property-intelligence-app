@@ -135,7 +135,8 @@ function MapController() {
   useEffect(() => {
     if (!flyTarget) return
     markProgrammaticMove(map)
-    map.flyTo(flyTarget.center, flyTarget.zoom, { duration: 0.9 })
+    if (flyTarget.instant) map.setView(flyTarget.center, flyTarget.zoom, { animate: false })
+    else map.flyTo(flyTarget.center, flyTarget.zoom, { duration: 0.9 })
   }, [map, flyTarget])
 
   useEffect(() => {

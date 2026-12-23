@@ -22,11 +22,14 @@ export function titleCaseSuburb(name: string): string {
   return name.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (_m, sep: string, c: string) => sep + c.toUpperCase())
 }
 
-/** The title-cased suburb from a query response, or null for no match or an ArcGIS error. */
+/**
+ * The suburb as a Cotality query ("Glebe NSW"), or null for no match or an ArcGIS error.
+ * The state is added because a bare name matches the first locality anywhere (Cawdor → Cawdor QLD).
+ */
 export function parseSuburbAt(body: unknown): string | null {
   const name = (body as { features?: { attributes?: { suburbname?: unknown } }[] } | null)?.features?.[0]
     ?.attributes?.suburbname
-  return typeof name === "string" && name.trim() ? titleCaseSuburb(name.trim()) : null
+  return typeof name === "string" && name.trim() ? `${titleCaseSuburb(name.trim())} NSW` : null
 }
 
 /** The suburb at a point, or null when there is none or the lookup fails. Never throws. */

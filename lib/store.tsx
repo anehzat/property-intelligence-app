@@ -49,6 +49,8 @@ export interface FlyTarget {
   center: [number, number]
   zoom: number
   key: number
+  /** Jump without animating: restores the view "Search this area" was used from when the map remounts. */
+  instant?: boolean
 }
 
 export type DataSource = "demo" | "live"
@@ -106,7 +108,7 @@ interface N3X7State {
    * "Search this area": Live searches the NSW suburb at `center` without moving the map; Demo keeps
    * the listings inside `bounds`. "none" when no suburb is found there (water, outside NSW, lookup failed).
    */
-  searchThisArea: (center: [number, number], bounds: Bounds) => Promise<"ok" | "none">
+  searchThisArea: (center: [number, number], zoom: number, bounds: Bounds) => Promise<"ok" | "none">
   live: LiveState
   /** Estimated frontage per live listing id (NSW houses and development sites only). */
   liveFrontage: Record<string, FrontageLookup>
@@ -246,8 +248,11 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
   // Any filter change returns to the first page unless a page is given.
   // Set by "Search this area" so its results don't fly the map away from where the user panned.
   const noFlyRef = useRef(false)
+  // Bumped by every other change to what Live shows, so a slow "Search this area" lookup can't overwrite it.
+  const liveSeqRef = useRef(0)
   const setLiveQuery = useCallback((patch: Partial<LiveQuery>) => {
     noFlyRef.current = false
+    liveSeqRef.current++
     setLiveQueryState((prev) => ({ ...prev, ...patch, page: patch.page ?? 0 }))
   }, [])
   const openLive = useCallback((l: LiveListing) => {
@@ -314,13 +319,20 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
   }, [dataSource, liveQuery, user, rpdata, markRpDataUnlinked])
 
   const searchThisArea = useCallback(
-    async (center: [number, number], bounds: Bounds): Promise<"ok" | "none"> => {
+    async (center: [number, number], zoom: number, bounds: Bounds): Promise<"ok" | "none"> => {
+      // The results belong to this view, so a remounted map (Discover <-> Map) opens here, not at an older search.
+      const stay = () => setFlyTarget({ center, zoom, key: Date.now(), instant: true })
       if (dataSource === "demo") {
         setFiltersState((prev) => ({ ...prev, suburb: null, bounds }))
+        stay()
         return "ok"
       }
+      const seq = liveSeqRef.current
       const suburb = await suburbAt(center[0], center[1])
+      // A search-bar search, sign-out or source switch happened meanwhile: it wins.
+      if (liveSeqRef.current !== seq) return "ok"
       if (!suburb) return "none"
+      stay()
       noFlyRef.current = true
       // A new object even for the same suburb, so it always reloads.
       setLiveQueryState((prev) => ({ ...prev, suburb, page: 0 }))
@@ -328,6 +340,10 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
     },
     [dataSource],
   )
+
+  useEffect(() => {
+    liveSeqRef.current++
+  }, [dataSource])
 
   // Frontage for the loaded page and the open listing (which may be a saved one from another page).
   // frontageFor caches per location, so re-running only costs requests for new or failed lookups.
@@ -444,6 +460,7 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
 
   // Signing out resets the demo session so each walkthrough starts clean.
   const signOut = useCallback(() => {
+    liveSeqRef.current++
     signOutCognito()
     try {
       sessionStorage.removeItem(RPDATA_SKIP_KEY)

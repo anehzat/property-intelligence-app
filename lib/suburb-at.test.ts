@@ -22,7 +22,7 @@ test("titleCaseSuburb", () => {
 })
 
 test("parseSuburbAt", () => {
-  assert.equal(parseSuburbAt({ features: [{ attributes: { suburbname: "GLEBE" } }] }), "Glebe")
+  assert.equal(parseSuburbAt({ features: [{ attributes: { suburbname: "GLEBE" } }] }), "Glebe NSW")
   assert.equal(parseSuburbAt({ features: [] }), null)
   assert.equal(parseSuburbAt({ features: [{ attributes: { suburbname: "  " } }] }), null)
   assert.equal(parseSuburbAt({ error: { code: 400 } }), null)
@@ -44,5 +44,12 @@ test("suburbAt returns null on HTTP error, network error and timeout", async () 
 
 test("suburbAt returns the suburb", async () => {
   const ok: typeof fetch = async () => Response.json({ features: [{ attributes: { suburbname: "GLEBE" } }] })
-  assert.equal(await suburbAt(-33.879, 151.185, ok), "Glebe")
+  assert.equal(await suburbAt(-33.879, 151.185, ok), "Glebe NSW")
+})
+
+test("parseSuburbAt adds NSW so Cotality doesn't pick a same-named suburb in another state", () => {
+  // Cawdor near Camden came back as Cawdor QLD without the state.
+  const q = parseSuburbAt({ features: [{ attributes: { suburbname: "CAWDOR" } }] })
+  assert.equal(q, "Cawdor NSW")
+  assert.equal(liveSuburbQuery(q!), "Cawdor NSW")
 })

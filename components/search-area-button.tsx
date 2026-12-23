@@ -58,7 +58,7 @@ export function SearchAreaButton() {
     setState("searching")
     const c = map.getCenter()
     const b = map.getBounds()
-    const result = await searchThisArea([c.lat, c.lng], {
+    const result = await searchThisArea([c.lat, c.lng], map.getZoom(), {
       south: b.getSouth(),
       west: b.getWest(),
       north: b.getNorth(),
