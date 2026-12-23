@@ -11,6 +11,7 @@ const listing = (id: number, over: Partial<LiveListing> = {}): LiveListing => ({
   price: null, method: null, listedAt: null, agentName: null, agency: null, image: null, market: "on", ...over,
 })
 const ev = (l: LiveListing, qualifies = true): Evaluation => ({
+  unchecked: false,
   listing: l, area: "lmr", frontage: 13.2, checksFailed: false, qualifies, flags: qualifies ? ["Heritage"] : [],
   designs: qualifies
     ? [{ name: "Semis 01", variant: "main", bedrooms: "3-4", dwellings: "2", url: "https://www.planning.nsw.gov.au/x" }]
@@ -37,9 +38,9 @@ test("subject counts qualifying and new lots", () => {
 
 test("counts table: for sale, houses and land, land size unknown, qualifying; failed suburb says so", () => {
   const { html, text } = renderDigest(base)
-  assert.match(html, /Marrickville NSW 2204<\/td>\s*<td[^>]*>59<\/td>\s*<td[^>]*>4<\/td>\s*<td[^>]*>1<\/td>\s*<td[^>]*>3<\/td>/)
+  assert.match(html, /Marrickville NSW 2204<\/td>\s*<td[^>]*>59<\/td>\s*<td[^>]*>4<\/td>\s*<td[^>]*>1<\/td>\s*<td[^>]*>0<\/td>\s*<td[^>]*>3<\/td>/)
   assert.match(html, /Dulwich Hill NSW 2203[\s\S]*could not be searched/)
-  assert.match(text, /Marrickville NSW 2204: 59 for sale, 4 houses\/land, 1 land size unknown, 3 qualify/)
+  assert.match(text, /Marrickville NSW 2204: 59 for sale, 4 houses\/land, 1 land size unknown, 0 not checked, 3 qualify/)
 })
 
 test("NEW only on listings first seen today, and NEW lists first then cheapest, unknown price last", () => {
@@ -87,4 +88,16 @@ test("text part lists every qualifying address and the legal footer is present w
 
 test("html declares utf-8, so · and m² survive clients that ignore the MIME charset", () => {
   assert.match(renderDigest(base).html, /^<!doctype html><html><head><meta charset="utf-8">/)
+})
+
+test("lots the NSW checks could not reach are counted and listed, not dropped", () => {
+  const u = listing(7, { address: "7 Outage St Marrickville NSW 2204" })
+  const unchecked: Evaluation = { ...ev(u, false), unchecked: true, checksFailed: true, flags: ["Zoning not checked"] }
+  const s = [{ ...suburbs[0], searched: [a, u] }]
+  const { html, text } = renderDigest({ ...base, suburbs: s, evaluations: [ev(a), unchecked] })
+  assert.match(html, /Not checked<\/th>/)
+  assert.match(html, /Marrickville NSW 2204<\/td>\s*<td[^>]*>59<\/td>\s*<td[^>]*>2<\/td>\s*<td[^>]*>0<\/td>\s*<td[^>]*>1<\/td>\s*<td[^>]*>1<\/td>/)
+  assert.match(html, /Could not be checked today[\s\S]*7 Outage St[\s\S]*Zoning not checked/)
+  assert.match(text, /1 not checked/)
+  assert.match(text, /Could not be checked today[\s\S]*7 Outage St/)
 })

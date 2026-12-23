@@ -39,6 +39,8 @@ export interface Evaluation {
   /** Zoning could not be read, so whether a design is allowed is unknown. */
   checksFailed: boolean
   qualifies: boolean
+  /** Has a land size and isn't strata, but zoning or LMR/TOD couldn't be read, so whether it qualifies is unknown. */
+  unchecked: boolean
 }
 
 /** "5/27 William St" or "Unit 4 10 King St": one unit of a strata scheme, whose land size is the whole scheme's lot. */
@@ -55,7 +57,13 @@ export async function evaluateListing(l: LiveListing, deps: EvalDeps): Promise<E
   const zoning = checks?.controls.zoning ?? null
   const checksFailed = zoning === null
   const flags: string[] = []
-  if (checks) flags.push(...verdict(checks.restrictions).affected.map((r) => r.label))
+  if (checks) {
+    flags.push(...verdict(checks.restrictions).affected.map((r) => r.label))
+    // A failed restriction query must not read as "clear". Easement always needs a title search, so it's left out.
+    flags.push(
+      ...checks.restrictions.filter((r) => r.status === "unknown" && r.key !== "easement").map((r) => `${r.label} not checked`),
+    )
+  }
   if (checksFailed) flags.push("Zoning not checked")
   if (area === "unknown") flags.push("LMR/TOD not checked")
   if (frontage === null) flags.push("Frontage not checked")
@@ -73,7 +81,10 @@ export async function evaluateListing(l: LiveListing, deps: EvalDeps): Promise<E
           dwellings: formatRange(f.dwellings),
           url: f.pattern.url,
         }))
-  return { listing: l, area, frontage, designs, flags, checksFailed, qualifies: designs.length > 0 }
+  const qualifies = designs.length > 0
+  const hasLand = l.landSize !== null && l.landSize > 0
+  const unchecked = !qualifies && hasLand && !strata && (checksFailed || area === "unknown")
+  return { listing: l, area, frontage, designs, flags, checksFailed, qualifies, unchecked }
 }
 
 /** Runs `fn` over `items`, at most `limit` at once, results in input order. */

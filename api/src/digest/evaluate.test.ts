@@ -101,3 +101,20 @@ test("a strata unit never qualifies: its land size is the whole scheme's lot", a
   assert.equal((await evaluateListing(listing({ address: "27 William Street Leichhardt NSW 2040" }), deps())).qualifies, true)
   assert.equal((await evaluateListing(listing({ address: "27-29 William Street Leichhardt NSW 2040" }), deps())).qualifies, true)
 })
+
+test("restrictions that could not be checked are flagged by name", async () => {
+  const c = checks(["R2 Low Density Residential"])
+  c.restrictions[0] = { ...c.restrictions[0], status: "unknown" } // heritage query failed
+  const e = await evaluateListing(listing(), deps({ checks: async () => c }))
+  assert.equal(e.qualifies, true)
+  assert.ok(e.flags.includes("Heritage not checked"), e.flags.join())
+  assert.ok(!e.flags.some((f) => f.startsWith("Easement")), "easement is always unknown and never flagged")
+})
+
+test("unchecked: a lot with land size that NSW lookups could not check", async () => {
+  assert.equal((await evaluateListing(listing(), deps({ checks: async () => { throw new Error("403") } }))).unchecked, true)
+  assert.equal((await evaluateListing(listing({ landSize: 300 }), deps({ area: async () => { throw new Error("x") } }))).unchecked, true)
+  assert.equal((await evaluateListing(listing(), deps())).unchecked, false)
+  assert.equal((await evaluateListing(listing({ landSize: null }), deps({ checks: async () => { throw new Error("403") } }))).unchecked, false)
+  assert.equal((await evaluateListing(listing({ address: "5/2 X St" }), deps({ checks: async () => { throw new Error("403") } }))).unchecked, false)
+})

@@ -286,6 +286,9 @@ Resources:
       Architectures: [arm64]
       MemorySize: 512
       Timeout: 600
+      # The scheduler invokes asynchronously; Lambda would otherwise retry a failed run twice and repeat the alert email.
+      EventInvokeConfig:
+        MaximumRetryAttempts: 0
       Environment:
         Variables:
           SECRET_ID: !Ref SecretId

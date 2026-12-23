@@ -69,19 +69,21 @@ export function renderDigest(input: DigestInput): DigestEmail {
   const subject = `N3X7 opportunities · ${date} · ${qualifying.length} lots (${newCount} new)`
   const bySuburb = suburbs.map((s) => {
     const ids = new Set(s.searched.map((l) => l.id))
-    return { s, rows: qualifying.filter((e) => ids.has(e.listing.id)).sort(order(newIds)) }
+    const unchecked = input.evaluations.filter((e) => e.unchecked && ids.has(e.listing.id))
+    return { s, rows: qualifying.filter((e) => ids.has(e.listing.id)).sort(order(newIds)), unchecked }
   })
+  const allUnchecked = bySuburb.flatMap((b) => b.unchecked)
 
   // HTML
   const countRows = bySuburb
-    .map(({ s, rows }) =>
+    .map(({ s, rows, unchecked }) =>
       s.error
-        ? `<tr><td ${TD}>${esc(s.suburb)}</td><td colspan="4" style="padding:6px 10px;border-bottom:1px solid ${C.border};color:${C.flag}">could not be searched (${esc(s.error)})</td></tr>`
-        : `<tr><td ${TD}>${esc(s.suburb)}</td><td ${TDN}>${s.total}</td><td ${TDN}>${s.searched.length}</td><td ${TDN}>${landUnknown(s)}</td><td ${TDN}>${rows.length}</td></tr>`,
+        ? `<tr><td ${TD}>${esc(s.suburb)}</td><td colspan="5" style="padding:6px 10px;border-bottom:1px solid ${C.border};color:${C.flag}">could not be searched (${esc(s.error)})</td></tr>`
+        : `<tr><td ${TD}>${esc(s.suburb)}</td><td ${TDN}>${s.total}</td><td ${TDN}>${s.searched.length}</td><td ${TDN}>${landUnknown(s)}</td><td ${TDN}>${unchecked.length}</td><td ${TDN}>${rows.length}</td></tr>`,
     )
     .join("")
   const counts = `<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:13px;margin:8px 0 20px">
-<tr style="color:${C.muted}"><th ${TD}>Suburb</th><th ${TDN}>Cotality for sale</th><th ${TDN}>Houses / land</th><th ${TDN}>Land size unknown</th><th ${TDN}>Qualifying</th></tr>
+<tr style="color:${C.muted}"><th ${TD}>Suburb</th><th ${TDN}>Cotality for sale</th><th ${TDN}>Houses / land</th><th ${TDN}>Land size unknown</th><th ${TDN}>Not checked</th><th ${TDN}>Qualifying</th></tr>
 ${countRows}</table>`
 
   const listingHtml = (e: Evaluation) => {
@@ -112,6 +114,11 @@ ${flags.length ? `<div style="font-size:12px;color:${C.flag};margin-top:4px">Che
         )
         .join("")
     : `<p style="font-size:14px;color:${C.muted}">No qualifying listings today.</p>`
+  const uncheckedHtml = allUnchecked.length
+    ? `<h3 style="font-size:15px;margin:24px 0 4px">Could not be checked today (${allUnchecked.length})</h3>
+<p style="font-size:12px;color:${C.muted};margin:0 0 6px">NSW planning lookups failed for these lots, so whether a design fits is unknown. They are checked again tomorrow.</p>
+${allUnchecked.map((e) => `<div style="font-size:13px;margin:4px 0">${esc(e.listing.address)} <span style="font-size:12px;color:${C.flag}">(${e.flags.map(esc).join(", ")})</span></div>`).join("")}`
+    : ""
   const legalHtml = legal
     .map(
       (sec) =>
@@ -123,7 +130,7 @@ ${flags.length ? `<div style="font-size:12px;color:${C.flag};margin-top:4px">Che
 <div style="max-width:680px;margin:0 auto;padding:16px;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:${C.text}">
 <h2 style="font-size:18px;margin:0 0 4px">Development opportunities · ${esc(date)}</h2>
 <p style="font-size:13px;color:${C.muted};margin:0 0 8px">For-sale houses and land where an NSW Housing Pattern Book design with 3+ bedroom homes fits the lot (minimum lot area and width), with zoning that allows it. Land restrictions are listed to check, not excluded. Indicative only, not a substitute for a Section 10.7 planning certificate.</p>
-${counts}${sections}
+${counts}${sections}${uncheckedHtml}
 <div style="margin-top:28px;background:${C.band};padding:12px 16px;border-radius:6px"><img src="${esc(logoUrl)}" alt="Cotality" width="120" style="display:block;height:auto"></div>
 <div style="margin-top:4px">${legalHtml}</div>
 </div></body></html>`
@@ -134,7 +141,7 @@ ${counts}${sections}
     lines.push(
       s.error
         ? `${s.suburb}: could not be searched (${s.error})`
-        : `${s.suburb}: ${s.total} for sale, ${s.searched.length} houses/land, ${landUnknown(s)} land size unknown, ${rows.length} qualify`,
+        : `${s.suburb}: ${s.total} for sale, ${s.searched.length} houses/land, ${landUnknown(s)} land size unknown, ${bySuburb.find((b) => b.s === s)!.unchecked.length} not checked, ${rows.length} qualify`,
     )
   }
   lines.push("")
@@ -150,6 +157,11 @@ ${counts}${sections}
       const flags = otherFlags(e)
       if (flags.length) lines.push(`  Check: ${flags.join(", ")}`)
     }
+    lines.push("")
+  }
+  if (allUnchecked.length) {
+    lines.push(`== Could not be checked today (${allUnchecked.length}) ==`)
+    for (const e of allUnchecked) lines.push(`${e.listing.address} (${e.flags.join(", ")})`)
     lines.push("")
   }
   lines.push("Source: Cotality®")

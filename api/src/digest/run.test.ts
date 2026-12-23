@@ -84,3 +84,10 @@ test("a legal fetch failure still sends, with the stored disclaimer copy", async
   assert.match(sent[0].html, /Cotality General Disclaimer/)
   assert.match(sent[0].html, /Australian Copyright Notice/)
 })
+
+test("a listing whose NSW checks fail is named in the digest", async () => {
+  const { d, sent } = deps({ evalDeps: { ...evalDeps, checks: async () => { throw new Error("403") } } })
+  await runDigest(d)
+  assert.match(sent[0].text, /Could not be checked today/)
+  assert.match(sent[0].text, /Zoning not checked/)
+})
