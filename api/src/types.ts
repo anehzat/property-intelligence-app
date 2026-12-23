@@ -19,6 +19,8 @@ export interface LiveListing {
   agentName: string | null
   agency: string | null
   image: string | null
+  /** "off": not for sale now; the sale fields and image are null. */
+  market: "on" | "off"
 }
 
 export interface LiveCampaign {
@@ -39,6 +41,21 @@ export interface ListingsResponse {
   totalPages: number
   total: number
   listings: LiveListing[]
+  market: "on" | "off"
+}
+
+export interface LiveSale {
+  /** Contract date, or settlement date when there is none. */
+  date: string | null
+  /** Null when withheld or unknown (Cotality sends 0). */
+  price: number | null
+  priceWithheld: boolean
+  agency: string | null
+}
+
+export interface LiveSales {
+  /** Newest first. */
+  sales: LiveSale[]
 }
 
 export interface ListingsQuery {
