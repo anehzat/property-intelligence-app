@@ -69,9 +69,23 @@ test("a locality Cotality resolves to a different suburb is an error, not wrong 
 
 test("collectAll keeps other suburbs when one fails", async () => {
   const { client } = fakeClient({ pages: { 0: [1] }, failLocality: "Dulwich Hill NSW 2203" })
+  let n = 0
+  const search = client.searchForSale.bind(client)
+  client.searchForSale = async (id: number, q: ListingsQuery) => {
+    const body = (await search(id, q)) as ReturnType<typeof pageBody>
+    if (q.types.length) body._embedded.propertySummaryList = [summary(++n)]
+    return body
+  }
   const rs = await collectAll(client, ["Marrickville NSW 2204", "Dulwich Hill NSW 2203", "Petersham NSW 2049"])
   assert.deepEqual(rs.map((r) => r.suburb), ["Marrickville NSW 2204", "Dulwich Hill NSW 2203", "Petersham NSW 2049"])
   assert.equal(rs[1].error, "boom")
   assert.equal(rs[0].searched.length, 1)
   assert.equal(rs[2].searched.length, 1)
+})
+
+test("collectAll lists a property once, under the first suburb that returned it", async () => {
+  const { client } = fakeClient({ pages: { 0: [1, 2] } })
+  const rs = await collectAll(client, ["Marrickville NSW 2204", "Petersham NSW 2049"])
+  assert.deepEqual(rs[0].searched.map((l) => l.cotalityId), [1, 2])
+  assert.deepEqual(rs[1].searched.map((l) => l.cotalityId), [])
 })

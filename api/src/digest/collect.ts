@@ -41,9 +41,15 @@ export async function collectSuburb(client: CotalityClient, suburb: string): Pro
   }
 }
 
-/** One suburb at a time: Cotality calls stay sequential. */
+/** One suburb at a time: Cotality calls stay sequential. A property is kept only under the first suburb that returns it. */
 export async function collectAll(client: CotalityClient, suburbs: string[]): Promise<SuburbResult[]> {
   const out: SuburbResult[] = []
-  for (const s of suburbs) out.push(await collectSuburb(client, s))
+  const seen = new Set<string>()
+  for (const s of suburbs) {
+    const r = await collectSuburb(client, s)
+    r.searched = r.searched.filter((l) => !seen.has(l.id))
+    for (const l of r.searched) seen.add(l.id)
+    out.push(r)
+  }
   return out
 }
