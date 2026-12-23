@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react"
@@ -18,7 +19,8 @@ import type {
   LiveListing,
   Property,
 } from "./types"
-import { defaultFilters, filterProperties, type Filters } from "./search"
+import { defaultFilters, filterProperties, type Bounds, type Filters } from "./search"
+import { suburbAt } from "./suburb-at"
 import { loadJSON, saveJSON } from "./persist"
 import { filterByFrontage, frontageApplies, frontageFor, type FrontageLookup } from "./frontage"
 import { filterByStation } from "./stations"
@@ -100,6 +102,11 @@ interface N3X7State {
   setDataSource: (s: DataSource) => void
   liveQuery: LiveQuery
   setLiveQuery: (patch: Partial<LiveQuery>) => void
+  /**
+   * "Search this area": Live searches the NSW suburb at `center` without moving the map; Demo keeps
+   * the listings inside `bounds`. "none" when no suburb is found there (water, outside NSW, lookup failed).
+   */
+  searchThisArea: (center: [number, number], bounds: Bounds) => Promise<"ok" | "none">
   live: LiveState
   /** Estimated frontage per live listing id (NSW houses and development sites only). */
   liveFrontage: Record<string, FrontageLookup>
@@ -228,7 +235,8 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
   const closeDrawer = useCallback(() => setDrawerOpen(false), [])
 
   const setFilters = useCallback((patch: Partial<Filters>) => {
-    setFiltersState((prev) => ({ ...prev, ...patch }))
+    // Picking a suburb (or All) replaces a "Search this area" box.
+    setFiltersState((prev) => ({ ...prev, ...("suburb" in patch ? { bounds: null } : {}), ...patch }))
     if (patch.suburb) {
       const s = suburbs.find((x) => x.name === patch.suburb)
       if (s) setFlyTarget({ center: s.center, zoom: 15, key: Date.now() })
@@ -236,7 +244,10 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
   }, [])
 
   // Any filter change returns to the first page unless a page is given.
+  // Set by "Search this area" so its results don't fly the map away from where the user panned.
+  const noFlyRef = useRef(false)
   const setLiveQuery = useCallback((patch: Partial<LiveQuery>) => {
+    noFlyRef.current = false
     setLiveQueryState((prev) => ({ ...prev, ...patch, page: patch.page ?? 0 }))
   }, [])
   const openLive = useCallback((l: LiveListing) => {
@@ -287,9 +298,11 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
           error: null,
         })
         const center = centerOf(res.listings)
-        if (center) setFlyTarget({ center, zoom: 14, key: Date.now() })
+        if (center && !noFlyRef.current) setFlyTarget({ center, zoom: 14, key: Date.now() })
+        noFlyRef.current = false
       } catch (e) {
         if (!cancelled) {
+          noFlyRef.current = false
           if (e instanceof LiveError && e.status === 409) markRpDataUnlinked()
           setLive({ ...idleLive, status: "error", error: e instanceof Error ? e.message : "Something went wrong." })
         }
@@ -299,6 +312,22 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
       cancelled = true
     }
   }, [dataSource, liveQuery, user, rpdata, markRpDataUnlinked])
+
+  const searchThisArea = useCallback(
+    async (center: [number, number], bounds: Bounds): Promise<"ok" | "none"> => {
+      if (dataSource === "demo") {
+        setFiltersState((prev) => ({ ...prev, suburb: null, bounds }))
+        return "ok"
+      }
+      const suburb = await suburbAt(center[0], center[1])
+      if (!suburb) return "none"
+      noFlyRef.current = true
+      // A new object even for the same suburb, so it always reloads.
+      setLiveQueryState((prev) => ({ ...prev, suburb, page: 0 }))
+      return "ok"
+    },
+    [dataSource],
+  )
 
   // Frontage for the loaded page and the open listing (which may be a saved one from another page).
   // frontageFor caches per location, so re-running only costs requests for new or failed lookups.
@@ -503,6 +532,7 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
       setDataSource,
       liveQuery,
       setLiveQuery,
+      searchThisArea,
       live,
       liveFrontage,
       liveMinFrontage,
@@ -556,6 +586,7 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
       dataSource,
       liveQuery,
       setLiveQuery,
+      searchThisArea,
       live,
       liveFrontage,
       liveMinFrontage,

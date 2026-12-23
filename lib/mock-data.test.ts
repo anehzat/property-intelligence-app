@@ -27,6 +27,7 @@ test("tod flags agree with TOD area geometry (clear margin either side)", () => 
 test("demo funnel: Marrickville + TOD + 20m + for sale leaves at least 2", () => {
   const hits = filterProperties(properties, {
     suburb: "Marrickville",
+    bounds: null,
     todOnly: true,
     minFrontage: 20,
     forSaleOnly: true,
@@ -36,7 +37,7 @@ test("demo funnel: Marrickville + TOD + 20m + for sale leaves at least 2", () =>
 
 test("Glebe + TOD yields nothing", () => {
   assert.equal(
-    filterProperties(properties, { suburb: "Glebe", todOnly: true, minFrontage: 0, forSaleOnly: false }).length,
+    filterProperties(properties, { suburb: "Glebe", bounds: null, todOnly: true, minFrontage: 0, forSaleOnly: false }).length,
     0,
   )
 })

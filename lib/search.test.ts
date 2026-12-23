@@ -38,7 +38,7 @@ test("filterProperties applies every active filter", () => {
     prop({ id: "d", status: "sold" }),
     prop({ id: "e", suburb: "Glebe" }),
   ]
-  const f = { suburb: "Marrickville", todOnly: true, minFrontage: 20, forSaleOnly: true }
+  const f = { suburb: "Marrickville", bounds: null, todOnly: true, minFrontage: 20, forSaleOnly: true }
   assert.deepEqual(filterProperties(list, f).map((p) => p.id), ["a"])
   assert.equal(filterProperties(list, defaultFilters).length, 5)
 })
