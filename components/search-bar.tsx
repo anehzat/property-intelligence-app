@@ -1,34 +1,89 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
-import { ArrowUpRight, Search, Sparkles } from "lucide-react"
+import { ArrowUpRight, MapPin, Search, Sparkles } from "lucide-react"
 import { useN3X7 } from "@/lib/store"
 import { exampleSearches, suburbs } from "@/lib/mock-data"
 import { features } from "@/lib/config"
-import { LIVE_SUBURBS } from "@/lib/live"
+import { looksLikeAddress, searchAddresses, type AddressHit } from "@/lib/address-search"
 import { NEED_SUBURB_MESSAGE, noMatchMessage, routeSearch } from "@/lib/search-route"
 import { cn } from "@/lib/utils"
 
-// With the demo and the analyst hidden, suggest a few suburbs to search on Cotality
-const suggestions: readonly string[] = features.ai || features.demo ? exampleSearches : LIVE_SUBURBS
+// Example questions only make sense while the demo or the analyst is switched on.
+const suggestions: readonly string[] = features.ai || features.demo ? exampleSearches : []
+/** Shorter address text matches too many streets to be worth a lookup. */
+const MIN_ADDRESS_CHARS = 6
+const ADDRESS_DEBOUNCE_MS = 250
+const NO_ADDRESS_MESSAGE = "No NSW address starts with that. Try the full street name."
+const NO_SUBURB_MESSAGE = "Found the address, but couldn't work out its suburb."
+
+const isAddressQuery = (q: string) => looksLikeAddress(q) && q.trim().length >= MIN_ADDRESS_CHARS
 
 export function SearchBar() {
-  const { query, setQuery, askAi, setFilters, setDataSource, setLiveQuery, setLiveNearStationM } = useN3X7()
+  const {
+    query,
+    setQuery,
+    askAi,
+    setFilters,
+    setDataSource,
+    setLiveQuery,
+    setLiveNearStationM,
+    goToAddress,
+    clearAddressPin,
+  } = useN3X7()
   const [open, setOpen] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  // Address suggestions and the text they were found for, so a slow reply for older text is never shown.
+  const [hits, setHits] = useState<{ for: string; list: AddressHit[] }>({ for: "", list: [] })
+  const [searching, setSearching] = useState(false)
+  const reqId = useRef(0)
   // Enter pressed while an IME (e.g. Vietnamese Telex) is still composing a word
   const enterWhileComposing = useRef(false)
   const router = useRouter()
   const pathname = usePathname()
   const wrapRef = useRef<HTMLDivElement>(null)
 
-  function submit(value: string) {
+  const addressQuery = isAddressQuery(query)
+
+  useEffect(() => {
+    const id = ++reqId.current
+    if (!isAddressQuery(query)) {
+      setSearching(false)
+      return
+    }
+    setSearching(true)
+    const t = setTimeout(async () => {
+      const list = await searchAddresses(query)
+      if (id !== reqId.current) return
+      setHits({ for: query, list })
+      setSearching(false)
+    }, ADDRESS_DEBOUNCE_MS)
+    return () => clearTimeout(t)
+  }, [query])
+
+  async function pick(hit: AddressHit) {
+    reqId.current++
+    setSearching(false)
+    setQuery(hit.label)
+    setOpen(false)
+    setNotice(null)
+    if (pathname !== "/") router.push("/")
+    if ((await goToAddress(hit)) === "no-suburb") setNotice(NO_SUBURB_MESSAGE)
+  }
+
+  async function submit(value: string) {
     const q = value.trim()
     if (!q) return
+    if (looksLikeAddress(q)) {
+      const current = hits.for === value && hits.list.length > 0 ? hits.list : null
+      const list = current ?? (await searchAddresses(q))
+      if (list.length > 0) return pick(list[0])
+    }
     setQuery(q)
     setOpen(false)
     setNotice(null)
+    clearAddressPin()
     const route = routeSearch(q, suburbs, features)
     if (route.kind === "live") {
       // Any suburb switches Discover to live Cotality listings
@@ -52,6 +107,10 @@ export function SearchBar() {
     }
   }
 
+  const shownHits = hits.for === query ? hits.list : []
+  const showExamples = !addressQuery && suggestions.length > 0
+  const showHint = !addressQuery && !showExamples && !query.trim()
+
   return (
     <div ref={wrapRef} className="relative w-full max-w-2xl">
       <div
@@ -66,6 +125,7 @@ export function SearchBar() {
           onChange={(e) => {
             setQuery(e.target.value)
             setNotice(null)
+            setOpen(true)
           }}
           onFocus={() => setOpen(true)}
           onBlur={() => setTimeout(() => setOpen(false), 150)}
@@ -94,7 +154,30 @@ export function SearchBar() {
         </p>
       )}
 
-      {open && (
+      {open && addressQuery && (
+        <div className="glass absolute top-13 left-0 z-50 w-full overflow-hidden rounded-xl p-1.5 shadow-2xl">
+          <p className="px-2.5 py-1.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Addresses</p>
+          {shownHits.map((h) => (
+            <button
+              key={`${h.label}|${h.lat}|${h.lng}`}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => pick(h)}
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent"
+            >
+              <MapPin className="size-3.5 shrink-0 text-muted-foreground" />
+              <span className="flex-1 truncate">{h.label}</span>
+              <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground" />
+            </button>
+          ))}
+          {shownHits.length === 0 && (
+            <p role="status" className="px-2.5 py-2 text-sm text-muted-foreground">
+              {searching ? "Searching…" : NO_ADDRESS_MESSAGE}
+            </p>
+          )}
+        </div>
+      )}
+
+      {open && showExamples && (
         <div className="glass absolute top-13 left-0 z-50 w-full overflow-hidden rounded-xl p-1.5 shadow-2xl">
           <p className="flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
             {features.ai ? (
@@ -119,6 +202,12 @@ export function SearchBar() {
             </button>
           ))}
         </div>
+      )}
+
+      {open && showHint && (
+        <p className="glass absolute top-13 left-0 z-50 w-full rounded-xl px-4 py-3 text-sm text-muted-foreground shadow-2xl">
+          Type an address or suburb
+        </p>
       )}
     </div>
   )

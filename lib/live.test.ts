@@ -1,7 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import {
-  LIVE_SUBURBS, LiveError, apiSuburb, campaignUrl, defaultLiveQuery, centerOf, fetchLive, isListingsResponse, isLiveSales, listingsUrl, liveMarkerLabel, liveSuburbQuery, salesUrl,
+  LiveError, apiSuburb, campaignUrl, defaultLiveQuery, centerOf, fetchLive, isListingsResponse, isLiveSales, listingsUrl, liveMarkerLabel, liveSuburbQuery, salesUrl,
 } from "./live.ts"
 
 test("listingsUrl encodes the query", () => {
@@ -31,9 +31,8 @@ test("listingsUrl sends the Cotality name for a nickname", () => {
   )
 })
 
-test("default live suburb is Sydney CBD and leads the suggestions", () => {
+test("default live suburb is Sydney CBD", () => {
   assert.equal(defaultLiveQuery.suburb, "Sydney CBD")
-  assert.deepEqual([...LIVE_SUBURBS], ["Sydney CBD", "Glebe", "Blacktown", "Quakers Hill", "Seven Hills"])
 })
 
 test("campaignUrl", () => {
