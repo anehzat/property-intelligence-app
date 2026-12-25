@@ -17,6 +17,7 @@ const MIN_ADDRESS_CHARS = 6
 const ADDRESS_DEBOUNCE_MS = 250
 const NO_ADDRESS_MESSAGE = "No NSW address starts with that. Try the full street name."
 const NO_SUBURB_MESSAGE = "Found the address, but couldn't work out its suburb."
+const LOOKUP_FAILED_MESSAGE = "Couldn't reach the NSW address service. Try again."
 
 const isAddressQuery = (q: string) => looksLikeAddress(q) && q.trim().length >= MIN_ADDRESS_CHARS
 
@@ -35,7 +36,8 @@ export function SearchBar() {
   const [open, setOpen] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   // Address suggestions and the text they were found for, so a slow reply for older text is never shown.
-  const [hits, setHits] = useState<{ for: string; list: AddressHit[] }>({ for: "", list: [] })
+  // A null list means the lookup failed, which is not the same as no match.
+  const [hits, setHits] = useState<{ for: string; list: AddressHit[] | null }>({ for: "", list: [] })
   const [searching, setSearching] = useState(false)
   const reqId = useRef(0)
   // Enter pressed while an IME (e.g. Vietnamese Telex) is still composing a word
@@ -76,9 +78,19 @@ export function SearchBar() {
     const q = value.trim()
     if (!q) return
     if (looksLikeAddress(q)) {
-      const current = hits.for === value && hits.list.length > 0 ? hits.list : null
+      const current = hits.for === value && hits.list && hits.list.length > 0 ? hits.list : null
+      // Typing, a pick or another Enter while this lookup runs makes its answer stale.
+      const id = ++reqId.current
       const list = current ?? (await searchAddresses(q))
-      if (list.length > 0) return pick(list[0])
+      if (id !== reqId.current) return
+      // This lookup replaced the dropdown's own, so its answer becomes the dropdown's too.
+      setSearching(false)
+      setHits({ for: value, list })
+      if (list && list.length > 0) return pick(list[0])
+      // No suburb name starts with a number, so sending this to Cotality would only give a confusing error.
+      setOpen(false)
+      setNotice(list === null ? LOOKUP_FAILED_MESSAGE : NO_ADDRESS_MESSAGE)
+      return
     }
     setQuery(q)
     setOpen(false)
@@ -107,7 +119,8 @@ export function SearchBar() {
     }
   }
 
-  const shownHits = hits.for === query ? hits.list : []
+  const shownHits = hits.for === query ? (hits.list ?? []) : []
+  const lookupFailed = hits.for === query && hits.list === null
   const showExamples = !addressQuery && suggestions.length > 0
   const showHint = !addressQuery && !showExamples && !query.trim()
 
@@ -171,7 +184,7 @@ export function SearchBar() {
           ))}
           {shownHits.length === 0 && (
             <p role="status" className="px-2.5 py-2 text-sm text-muted-foreground">
-              {searching ? "Searching…" : NO_ADDRESS_MESSAGE}
+              {searching ? "Searching…" : lookupFailed ? LOOKUP_FAILED_MESSAGE : NO_ADDRESS_MESSAGE}
             </p>
           )}
         </div>

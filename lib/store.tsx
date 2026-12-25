@@ -332,13 +332,14 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
     async (center: [number, number], zoom: number, bounds: Bounds): Promise<"ok" | "none"> => {
       // The results belong to this view, so a remounted map (Discover <-> Map) opens here, not at an older search.
       const stay = () => setFlyTarget({ center, zoom, key: Date.now(), instant: true })
+      setAddressPin(null)
       if (dataSource === "demo") {
         setFiltersState((prev) => ({ ...prev, suburb: null, bounds }))
         stay()
         return "ok"
       }
-      setAddressPin(null)
-      const seq = liveSeqRef.current
+      // Bumped, not just read, so a pending address lookup started earlier can't overwrite this search.
+      const seq = ++liveSeqRef.current
       const suburb = await suburbAt(center[0], center[1])
       // A search-bar search, sign-out or source switch happened meanwhile: it wins.
       if (liveSeqRef.current !== seq) return "ok"
@@ -353,6 +354,8 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
   )
 
   const goToAddress = useCallback(async (hit: AddressHit): Promise<"ok" | "no-suburb"> => {
+    // Set before anything else: a listings fetch landing during the suburb lookup must not fly away from the pin.
+    noFlyRef.current = true
     setAddressPin(hit)
     setFlyTarget({ center: [hit.lat, hit.lng], zoom: 17, key: Date.now() })
     setDataSourceState("live")
@@ -503,6 +506,7 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
     setLive(idleLive)
     setSelectedLive(null)
     setAddressPin(null)
+    noFlyRef.current = false
     setRpdata("unknown")
     setRpUsername(null)
     setRpdataError(null)

@@ -5,7 +5,8 @@ import { titleCaseSuburb } from "./suburb-at.ts"
 
 const ADDRESS_LAYER =
   "https://portal.spatial.nsw.gov.au/server/rest/services/NSW_Geocoded_Addressing_Theme/FeatureServer/1/query"
-const REQUEST_TIMEOUT_MS = 8000
+// Two tries of 4 s keep the worst case at the 8 s the other NSW lookups allow.
+const TRY_TIMEOUT_MS = 4000
 /** The layer's address field is 100 characters. */
 const MAX_LENGTH = 100
 
@@ -75,9 +76,11 @@ export function addressSearchUrl(text: string, limit = 5): string {
   return `${ADDRESS_LAYER}?${p}`
 }
 
-export function parseAddressResults(body: unknown): AddressHit[] {
-  const features = (body as { features?: unknown } | null)?.features
-  if (!Array.isArray(features)) return []
+/** The hits in a query reply, or null when the reply is an ArcGIS error (sent as HTTP 200) or has no features list. */
+export function parseAddressResults(body: unknown): AddressHit[] | null {
+  const b = body as { features?: unknown; error?: unknown } | null
+  if (!b || typeof b !== "object" || b.error || !Array.isArray(b.features)) return null
+  const features = b.features
   const hits: AddressHit[] = []
   for (const f of features as { attributes?: { address?: unknown }; geometry?: { x?: unknown; y?: unknown } }[]) {
     const address = f?.attributes?.address
@@ -90,21 +93,29 @@ export function parseAddressResults(body: unknown): AddressHit[] {
   return hits
 }
 
-/** Up to five NSW addresses starting with the text; [] when there are none or the lookup fails. Never throws. */
-export async function searchAddresses(
-  text: string,
-  fetchFn: typeof fetch = fetch,
-  timeoutMs = REQUEST_TIMEOUT_MS,
-): Promise<AddressHit[]> {
+/** One try. The service now and then leaves a request hanging, so each try gets a short timeout. */
+async function tryAddresses(text: string, fetchFn: typeof fetch, timeoutMs: number): Promise<AddressHit[] | null> {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), timeoutMs)
   try {
     const r = await fetchFn(addressSearchUrl(text), { signal: ctrl.signal })
-    if (!r.ok) return []
+    if (!r.ok) return null
     return parseAddressResults(await r.json())
   } catch {
-    return []
+    return null
   } finally {
     clearTimeout(timer)
   }
+}
+
+/**
+ * Up to five NSW addresses starting with the text: [] when none match, null when the lookup failed.
+ * A failed try is retried once, as a hung request usually answers straight away when sent again. Never throws.
+ */
+export async function searchAddresses(
+  text: string,
+  fetchFn: typeof fetch = fetch,
+  tryTimeoutMs = TRY_TIMEOUT_MS,
+): Promise<AddressHit[] | null> {
+  return (await tryAddresses(text, fetchFn, tryTimeoutMs)) ?? (await tryAddresses(text, fetchFn, tryTimeoutMs))
 }

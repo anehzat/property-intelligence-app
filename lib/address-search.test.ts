@@ -49,27 +49,59 @@ test("parseAddressResults title-cases and maps x/y to lng/lat", () => {
   }
   assert.deepEqual(parseAddressResults(body), [{ label: "32 England Avenue Marrickville", lat: -33.8999, lng: 151.1631 }])
   for (const b of [
-    null,
-    {},
-    { error: { code: 400 } },
+    { features: [] },
     { features: [{ attributes: {} }] },
     { features: [{ attributes: { address: "X" }, geometry: { x: "a" } }] },
   ])
     assert.deepEqual(parseAddressResults(b), [])
 })
 
-test("searchAddresses returns [] on failure", async () => {
-  assert.deepEqual(await searchAddresses("32 england", async () => new Response("", { status: 500 })), [])
-  assert.deepEqual(
+test("parseAddressResults returns null for an ArcGIS error or a body without features", () => {
+  // ArcGIS reports a failed query as HTTP 200 with an error body.
+  for (const b of [null, {}, { error: { code: 400, message: "Unable to complete operation." } }])
+    assert.equal(parseAddressResults(b), null)
+})
+
+test("searchAddresses returns null when the lookup fails, so it isn't mistaken for no match", async () => {
+  assert.equal(await searchAddresses("32 england", async () => new Response("", { status: 500 })), null)
+  assert.equal(await searchAddresses("32 england", async () => Response.json({ error: { code: 400 } })), null)
+  assert.equal(
     await searchAddresses("32 england", async () => {
       throw new Error("net")
     }),
-    [],
+    null,
   )
+  assert.deepEqual(await searchAddresses("32 england", async () => Response.json({ features: [] })), [])
 })
 
 test("searchAddresses returns parsed hits", async () => {
   const body = { features: [{ attributes: { address: "32 ENGLAND AVENUE MARRICKVILLE" }, geometry: { x: 151.1, y: -33.9 } }] }
   const hits = await searchAddresses("32 england ave", async () => Response.json(body))
   assert.deepEqual(hits, [{ label: "32 England Avenue Marrickville", lat: -33.9, lng: 151.1 }])
+})
+
+test("searchAddresses retries once when the first request hangs", async () => {
+  const body = { features: [{ attributes: { address: "32 ENGLAND AVENUE MARRICKVILLE" }, geometry: { x: 151.1, y: -33.9 } }] }
+  let calls = 0
+  const fetchFn = ((_url: string, init?: RequestInit) => {
+    calls++
+    if (calls === 1)
+      return new Promise<Response>((_resolve, reject) =>
+        init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))),
+      )
+    return Promise.resolve(Response.json(body))
+  }) as typeof fetch
+  const hits = await searchAddresses("32 england ave", fetchFn, 20)
+  assert.equal(calls, 2)
+  assert.deepEqual(hits, [{ label: "32 England Avenue Marrickville", lat: -33.9, lng: 151.1 }])
+})
+
+test("searchAddresses gives up after two failed tries", async () => {
+  let calls = 0
+  const hits = await searchAddresses("32 england ave", async () => {
+    calls++
+    throw new Error("net")
+  })
+  assert.equal(calls, 2)
+  assert.equal(hits, null)
 })
