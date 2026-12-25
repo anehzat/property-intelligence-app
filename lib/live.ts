@@ -1,8 +1,6 @@
 import type { ListingsResponse, LiveCampaign, LiveListing, LiveSales } from "./types"
 import { formatPriceShort } from "./format.ts"
 
-// Suggested in the search bar; Cotality accepts any Australian suburb.
-export const LIVE_SUBURBS = ["Sydney CBD", "Glebe", "Blacktown", "Quakers Hill", "Seven Hills"] as const
 export const LIVE_TYPES = [
   { id: "HOUSE", label: "House" },
   { id: "UNIT", label: "Unit" },
