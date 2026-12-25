@@ -21,6 +21,7 @@ import type {
 } from "./types"
 import { defaultFilters, filterProperties, type Bounds, type Filters } from "./search"
 import { suburbAt } from "./suburb-at"
+import type { AddressHit } from "./address-search"
 import { loadJSON, saveJSON } from "./persist"
 import { filterByFrontage, frontageApplies, frontageFor, type FrontageLookup } from "./frontage"
 import { filterByStation } from "./stations"
@@ -109,6 +110,14 @@ interface N3X7State {
    * the listings inside `bounds`. "none" when no suburb is found there (water, outside NSW, lookup failed).
    */
   searchThisArea: (center: [number, number], zoom: number, bounds: Bounds) => Promise<"ok" | "none">
+  /** The address picked in the search bar, pinned on the map until another search. */
+  addressPin: AddressHit | null
+  /**
+   * Flies to an address, pins it and loads its NSW suburb's live listings without moving the map again.
+   * "no-suburb" when the suburb lookup fails; the pin and map stay, the listings don't change.
+   */
+  goToAddress: (hit: AddressHit) => Promise<"ok" | "no-suburb">
+  clearAddressPin: () => void
   live: LiveState
   /** Estimated frontage per live listing id (NSW houses and development sites only). */
   liveFrontage: Record<string, FrontageLookup>
@@ -164,6 +173,7 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
   const [aiContextId, setAiContextId] = useState<string | null>(null)
   const [filters, setFiltersState] = useState<Filters>(defaultFilters)
   const [flyTarget, setFlyTarget] = useState<FlyTarget | null>(null)
+  const [addressPin, setAddressPin] = useState<AddressHit | null>(null)
   const [layers, setLayers] = useState<Record<LayerId, boolean>>({
     listings: true,
     lmr: true,
@@ -171,7 +181,7 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
     development: false,
     constraints: false,
   })
-  const [dataSource, setDataSource] = useState<DataSource>("live")
+  const [dataSource, setDataSourceState] = useState<DataSource>("live")
   const [liveQuery, setLiveQueryState] = useState<LiveQuery>(defaultLiveQuery)
   const [live, setLive] = useState<LiveState>(idleLive)
   const [selectedLive, setSelectedLive] = useState<LiveListing | null>(null)
@@ -327,6 +337,7 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
         stay()
         return "ok"
       }
+      setAddressPin(null)
       const seq = liveSeqRef.current
       const suburb = await suburbAt(center[0], center[1])
       // A search-bar search, sign-out or source switch happened meanwhile: it wins.
@@ -341,9 +352,26 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
     [dataSource],
   )
 
-  useEffect(() => {
+  const goToAddress = useCallback(async (hit: AddressHit): Promise<"ok" | "no-suburb"> => {
+    setAddressPin(hit)
+    setFlyTarget({ center: [hit.lat, hit.lng], zoom: 17, key: Date.now() })
+    setDataSourceState("live")
+    const seq = ++liveSeqRef.current
+    const suburb = await suburbAt(hit.lat, hit.lng)
+    // Another search, "Search this area" or sign-out happened meanwhile: it wins.
+    if (liveSeqRef.current !== seq) return "ok"
+    if (!suburb) return "no-suburb"
+    noFlyRef.current = true
+    setLiveQueryState((prev) => ({ ...prev, suburb, page: 0 }))
+    return "ok"
+  }, [])
+  const clearAddressPin = useCallback(() => setAddressPin(null), [])
+
+  // A source switch outdates a pending "Search this area" or address lookup.
+  const setDataSource = useCallback((s: DataSource) => {
     liveSeqRef.current++
-  }, [dataSource])
+    setDataSourceState(s)
+  }, [])
 
   // Frontage for the loaded page and the open listing (which may be a saved one from another page).
   // frontageFor caches per location, so re-running only costs requests for new or failed lookups.
@@ -470,10 +498,11 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
     setSavedIds([])
     setContractRequests({})
     setSavedLive({})
-    setDataSource("live")
+    setDataSourceState("live")
     setLiveQueryState(defaultLiveQuery)
     setLive(idleLive)
     setSelectedLive(null)
+    setAddressPin(null)
     setRpdata("unknown")
     setRpUsername(null)
     setRpdataError(null)
@@ -550,6 +579,9 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
       liveQuery,
       setLiveQuery,
       searchThisArea,
+      addressPin,
+      goToAddress,
+      clearAddressPin,
       live,
       liveFrontage,
       liveMinFrontage,
@@ -604,6 +636,9 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
       liveQuery,
       setLiveQuery,
       searchThisArea,
+      addressPin,
+      goToAddress,
+      clearAddressPin,
       live,
       liveFrontage,
       liveMinFrontage,

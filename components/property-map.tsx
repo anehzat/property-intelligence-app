@@ -107,6 +107,28 @@ function clusterIcon(cluster: { getChildCount(): number }) {
   })
 }
 
+// The address picked in the search bar: a white ring, so it never reads as a listing.
+const addressPinIcon = L.divIcon({
+  className: "n3x7-address-pin",
+  html: `<div style="width:20px;height:20px;transform:translate(-50%,-50%);border-radius:999px;background:rgba(255,255,255,0.18);
+    border:3px solid #fff;box-shadow:0 0 0 4px rgba(255,255,255,0.15),0 4px 14px rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;">
+    <div style="width:6px;height:6px;border-radius:999px;background:#fff"></div></div>`,
+  iconSize: [0, 0],
+  iconAnchor: [0, 0],
+})
+
+function AddressPin() {
+  const { addressPin } = useN3X7()
+  if (!addressPin) return null
+  return (
+    <Marker position={[addressPin.lat, addressPin.lng]} icon={addressPinIcon} zIndexOffset={1000} keyboard={false}>
+      <Tooltip direction="top" offset={[0, -14]}>
+        {addressPin.label}
+      </Tooltip>
+    </Marker>
+  )
+}
+
 function MapController() {
   const map = useMap()
   const { selectedId, flyTarget, selectedLive } = useN3X7()
@@ -392,6 +414,8 @@ export default function PropertyMap() {
             />
           ))}
         </MarkerClusterGroup>
+
+        <AddressPin />
 
         <MapController />
         <SearchAreaButton />
