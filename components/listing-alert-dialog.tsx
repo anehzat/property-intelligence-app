@@ -20,7 +20,10 @@ import {
   listingAlertTitle,
   MAX_ALERT_SUBURBS,
   normaliseCriteria,
+  suburbAllowance,
 } from "@/lib/alerts"
+import { designNames } from "@/lib/designs"
+import Link from "next/link"
 import { sameSuburb, searchSuburbs, suburbLabel, type SuburbPick } from "@/lib/suburb-search"
 import type { AlertItem, ListingCriteria } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -70,13 +73,22 @@ function Choice({
   )
 }
 
-function SuburbPicker({ value, onChange }: { value: SuburbPick[]; onChange: (v: SuburbPick[]) => void }) {
+function SuburbPicker({
+  value,
+  max,
+  onChange,
+}: {
+  value: SuburbPick[]
+  /** How many this alert may hold, after the suburbs the user's other alerts watch. */
+  max: number
+  onChange: (v: SuburbPick[]) => void
+}) {
   const [text, setText] = useState("")
   const [hits, setHits] = useState<SuburbPick[]>([])
   const [status, setStatus] = useState<"idle" | "searching" | "failed">("idle")
   const [active, setActive] = useState(0)
   const seq = useRef(0)
-  const full = value.length >= MAX_ALERT_SUBURBS
+  const full = value.length >= max
 
   useEffect(() => {
     const id = ++seq.current
@@ -107,8 +119,14 @@ function SuburbPicker({ value, onChange }: { value: SuburbPick[]; onChange: (v: 
   return (
     <div className="flex flex-col gap-2">
       <label htmlFor="alert-suburb" className="text-xs font-medium text-muted-foreground">
-        Suburbs ({value.length}/{MAX_ALERT_SUBURBS})
+        Suburbs ({value.length}/{max})
       </label>
+      {max < MAX_ALERT_SUBURBS && (
+        <p className="-mt-1 text-xs text-muted-foreground">
+          You can watch up to {MAX_ALERT_SUBURBS} suburbs across all your alerts. Your other alerts use{" "}
+          {MAX_ALERT_SUBURBS - max}.
+        </p>
+      )}
       {value.length > 0 && (
         <ul className="flex flex-wrap gap-1.5">
           {value.map((s) => (
@@ -136,7 +154,7 @@ function SuburbPicker({ value, onChange }: { value: SuburbPick[]; onChange: (v: 
           value={text}
           disabled={full}
           autoComplete="off"
-          placeholder={full ? "Suburb limit reached" : "Type a NSW suburb, e.g. Marrickville"}
+          placeholder={full ? `Limit of ${MAX_ALERT_SUBURBS} suburbs reached` : "Type a NSW suburb, e.g. Marrickville"}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "ArrowDown") {
@@ -195,6 +213,8 @@ function SuburbPicker({ value, onChange }: { value: SuburbPick[]; onChange: (v: 
 export function ListingAlertDialog({
   open,
   editing,
+  designIds,
+  otherSuburbs,
   onOpenChange,
   onSave,
   onDelete,
@@ -202,6 +222,10 @@ export function ListingAlertDialog({
   open: boolean
   /** The alert being edited, or null for a new one. */
   editing: AlertItem | null
+  /** The designs chosen in Settings. */
+  designIds: string[]
+  /** Suburbs the user's other alerts watch, which count toward the per-user cap. */
+  otherSuburbs: SuburbPick[]
   onOpenChange: (open: boolean) => void
   onSave: (draft: ListingAlertDraft) => void
   onDelete?: () => void
@@ -217,7 +241,8 @@ export function ListingAlertDialog({
   }, [open, editing])
 
   const c = normaliseCriteria(criteria)
-  const canSave = c.suburbs.length > 0
+  const max = suburbAllowance(criteria.suburbs, otherSuburbs)
+  const canSave = c.suburbs.length > 0 && c.suburbs.length <= max
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -225,22 +250,40 @@ export function ListingAlertDialog({
         <DialogHeader>
           <DialogTitle>{editing ? "Edit listing alert" : "New listing alert"}</DialogTitle>
           <DialogDescription>
-            Choose the suburbs to watch and the site size you need. You'll be notified when a matching property lists
-            for sale.
+            Choose the suburbs to watch. You&apos;ll be notified when a site where your designs fit lists for sale.
           </DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-col gap-5">
-          <SuburbPicker value={criteria.suburbs} onChange={(suburbs) => setCriteria((p) => ({ ...p, suburbs }))} />
+          <SuburbPicker
+            value={criteria.suburbs}
+            max={max}
+            onChange={(suburbs) => setCriteria((p) => ({ ...p, suburbs }))}
+          />
+          <div className="flex flex-col gap-1.5">
+            <p className="text-xs font-medium text-muted-foreground">Designs you build</p>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2">
+              <span className="text-sm">
+                {designIds.length ? designNames(designIds).join(", ") : "Any Pattern Book design that fits"}
+              </span>
+              <Link
+                href="/settings/#designs"
+                onClick={() => onOpenChange(false)}
+                className="text-xs text-primary hover:underline"
+              >
+                Change in Settings
+              </Link>
+            </div>
+          </div>
           <Choice
-            label="Minimum frontage"
+            label="Minimum frontage (optional)"
             options={alertFrontageOptions}
             value={criteria.minFrontage}
             format={(v) => (v === 0 ? "Any" : `${v} m+`)}
             onChange={(v) => setCriteria((p) => ({ ...p, minFrontage: Number(v) }))}
           />
           <Choice
-            label="Minimum land size"
+            label="Minimum land size (optional)"
             options={alertLandSizeOptions}
             value={criteria.minLandSize}
             format={(v) => (v === 0 ? "Any" : `${Number(v).toLocaleString("en-AU")} m²+`)}
@@ -254,7 +297,7 @@ export function ListingAlertDialog({
             onChange={(v) => setFrequency(String(v))}
           />
           <p className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
-            {canSave ? listingAlertTitle(c) : "Add at least one suburb."}
+            {canSave ? listingAlertTitle(c, designIds) : "Add at least one suburb."}
           </p>
         </div>
 

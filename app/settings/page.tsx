@@ -11,6 +11,9 @@ import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { useN3X7 } from "@/lib/store"
 import { OpenInRpData } from "@/components/cotality-legal"
+import { DesignPicker } from "@/components/design-picker"
+import { designPhrase } from "@/lib/designs"
+import Link from "next/link"
 
 function Row({
   title,
@@ -33,7 +36,7 @@ function Row({
 }
 
 export default function SettingsPage() {
-  const { user, rpdata, rpUsername, disconnectRpData } = useN3X7()
+  const { user, rpdata, rpUsername, disconnectRpData, designIds, setDesignIds } = useN3X7()
   const router = useRouter()
   const [disconnecting, setDisconnecting] = useState(false)
   const [rpError, setRpError] = useState<string | null>(null)
@@ -107,6 +110,34 @@ export default function SettingsPage() {
             >
               <Switch />
             </Row>
+          </div>
+        </Card>
+
+        <Card id="designs" className="mt-6 scroll-mt-6 p-6">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                Designs you build
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                NSW Housing Pattern Book designs. Your{" "}
+                <Link href="/alerts/" className="text-primary hover:underline">
+                  listing alerts
+                </Link>{" "}
+                look for sites where they fit. Hover the info icon for each design&apos;s lot minimums.
+              </p>
+            </div>
+            <Badge variant="secondary" className="shrink-0">
+              {designIds.length ? `${designIds.length} selected` : "Any design"}
+            </Badge>
+          </div>
+          <p className="mt-3 text-xs text-muted-foreground" role="status">
+            {designIds.length
+              ? `Alerts look for sites that fit ${designPhrase(designIds)}. Saved automatically.`
+              : "Nothing selected, so alerts include any design that fits."}
+          </p>
+          <div className="mt-4">
+            <DesignPicker value={designIds} onChange={setDesignIds} />
           </div>
         </Card>
 

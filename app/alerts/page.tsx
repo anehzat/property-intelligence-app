@@ -7,7 +7,9 @@ import { Switch } from "@/components/ui/switch"
 import { Button } from "@/components/ui/button"
 import { ListingAlertDialog, type ListingAlertDraft } from "@/components/listing-alert-dialog"
 import { alerts as seedAlerts } from "@/lib/mock-data"
-import { listingAlert, restoreAlerts } from "@/lib/alerts"
+import { listingAlert, listingAlertDescription, listingAlertTitle, restoreAlerts, suburbsInUse } from "@/lib/alerts"
+import { useN3X7 } from "@/lib/store"
+import { designNames } from "@/lib/designs"
 import { suburbLabel } from "@/lib/suburb-search"
 import { loadJSON, saveJSON } from "@/lib/persist"
 import type { AlertItem } from "@/lib/types"
@@ -30,6 +32,7 @@ function newId(): string {
 }
 
 export default function AlertsPage() {
+  const { designIds } = useN3X7()
   const [items, setItems] = useState<AlertItem[]>(seedAlerts)
   const [hydrated, setHydrated] = useState(false)
   // undefined: closed; null: creating; an alert: editing it
@@ -95,6 +98,9 @@ export default function AlertsPage() {
             const meta = categoryMeta[alert.category]
             const Icon = meta.icon
             const c = alert.criteria
+            // Listing alerts follow the designs chosen in Settings, so their text is written on each render.
+            const title = c ? listingAlertTitle(c, designIds) : alert.title
+            const description = c ? listingAlertDescription(c, designIds) : alert.description
             return (
               <Card
                 key={alert.id}
@@ -105,13 +111,13 @@ export default function AlertsPage() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-medium">{alert.title}</h3>
+                    <h3 className="font-medium">{title}</h3>
                     <Badge variant="outline" className="text-[10px] uppercase tracking-wide">
                       {meta.label}
                     </Badge>
                   </div>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    {alert.description}
+                    {description}
                   </p>
                   {c && (
                     <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
@@ -123,12 +129,24 @@ export default function AlertsPage() {
                           {s.name}
                         </span>
                       ))}
-                      <span className="rounded-md border border-chart-2/40 bg-chart-2/10 px-2 py-0.5 text-xs">
-                        Frontage {c.minFrontage > 0 ? `≥ ${c.minFrontage} m` : "any"}
-                      </span>
-                      <span className="rounded-md border border-chart-2/40 bg-chart-2/10 px-2 py-0.5 text-xs">
-                        Land {c.minLandSize > 0 ? `≥ ${c.minLandSize.toLocaleString("en-AU")} m²` : "any"}
-                      </span>
+                      {(designIds.length ? designNames(designIds) : ["Any design"]).map((n) => (
+                        <span
+                          key={n}
+                          className="rounded-md border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs"
+                        >
+                          {n}
+                        </span>
+                      ))}
+                      {c.minFrontage > 0 && (
+                        <span className="rounded-md border border-chart-2/40 bg-chart-2/10 px-2 py-0.5 text-xs">
+                          Frontage ≥ {c.minFrontage} m
+                        </span>
+                      )}
+                      {c.minLandSize > 0 && (
+                        <span className="rounded-md border border-chart-2/40 bg-chart-2/10 px-2 py-0.5 text-xs">
+                          Land ≥ {c.minLandSize.toLocaleString("en-AU")} m²
+                        </span>
+                      )}
                     </div>
                   )}
                   <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -142,7 +160,7 @@ export default function AlertsPage() {
                       variant="ghost"
                       size="icon-sm"
                       onClick={() => setEditing(alert)}
-                      aria-label={`Edit ${alert.title}`}
+                      aria-label={`Edit ${title}`}
                     >
                       <Pencil />
                     </Button>
@@ -150,7 +168,7 @@ export default function AlertsPage() {
                   <Switch
                     checked={alert.active}
                     onCheckedChange={() => toggle(alert.id)}
-                    aria-label={`Toggle ${alert.title}`}
+                    aria-label={`Toggle ${title}`}
                   />
                 </div>
               </Card>
@@ -162,6 +180,8 @@ export default function AlertsPage() {
       <ListingAlertDialog
         open={editing !== undefined}
         editing={editing ?? null}
+        designIds={designIds}
+        otherSuburbs={suburbsInUse(items, editing?.id ?? null)}
         onOpenChange={(o) => !o && setEditing(undefined)}
         onSave={save}
         onDelete={remove}

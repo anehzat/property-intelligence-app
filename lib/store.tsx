@@ -23,6 +23,7 @@ import { defaultFilters, filterProperties, type Bounds, type Filters } from "./s
 import { suburbAt } from "./suburb-at"
 import type { AddressHit } from "./address-search"
 import { loadJSON, saveJSON } from "./persist"
+import { normaliseDesignIds } from "./designs"
 import { filterByFrontage, frontageApplies, frontageFor, type FrontageLookup } from "./frontage"
 import { filterByStation } from "./stations"
 import { config } from "./config"
@@ -148,6 +149,9 @@ interface N3X7State {
   markRpDataUnlinked: () => void
   rpCanSkip: boolean
   skipRpData: () => void
+  /** Pattern Book designs the user builds (Settings); their listing alerts look for sites that fit them. */
+  designIds: string[]
+  setDesignIds: (ids: string[]) => void
 }
 
 const N3X7Context = createContext<N3X7State | null>(null)
@@ -156,6 +160,7 @@ const KEYS = {
   saved: "n3x7.saved",
   contracts: "n3x7.contracts",
   savedLive: "n3x7.savedLive",
+  designs: "n3x7.designs",
 }
 
 let msgCounter = 0
@@ -164,6 +169,7 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
   const [hydrated, setHydrated] = useState(false)
   const [user, setUser] = useState<DemoUser | null>(null)
   const [savedIds, setSavedIds] = useState<string[]>([])
+  const [designIds, setDesignIdsState] = useState<string[]>([])
   const [contractRequests, setContractRequests] = useState<
     Record<string, ContractRequest>
   >({})
@@ -212,6 +218,7 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
       setSavedIds(loadJSON<string[]>(KEYS.saved, []))
       setContractRequests(loadJSON<Record<string, ContractRequest>>(KEYS.contracts, {}))
       setSavedLive(loadJSON<Record<string, LiveListing>>(KEYS.savedLive, {}))
+      setDesignIdsState(normaliseDesignIds(loadJSON<unknown>(KEYS.designs, [])))
       setHydrated(true)
     })
     return () => {
@@ -228,6 +235,11 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (hydrated) saveJSON(KEYS.savedLive, savedLive)
   }, [hydrated, savedLive])
+  useEffect(() => {
+    if (hydrated) saveJSON(KEYS.designs, designIds)
+  }, [hydrated, designIds])
+
+  const setDesignIds = useCallback((ids: string[]) => setDesignIdsState(normaliseDesignIds(ids)), [])
 
   const toggleSave = useCallback((id: string) => {
     setSavedIds((prev) =>
@@ -610,8 +622,12 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
       markRpDataUnlinked,
       rpCanSkip,
       skipRpData,
+      designIds,
+      setDesignIds,
     }),
     [
+      designIds,
+      setDesignIds,
       savedIds,
       toggleSave,
       selectedId,
