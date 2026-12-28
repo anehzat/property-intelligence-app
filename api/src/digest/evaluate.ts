@@ -20,9 +20,11 @@ export interface EvalDeps {
 }
 
 export interface DesignLine {
+  /** Pattern Book id, e.g. "terraces-01". */
+  id: string
   name: string
   variant: Variant
-  /** The 3+ part of the design's range, e.g. "3-4". */
+  /** In `designs`, the 3+ part of the design's range, e.g. "3-4"; in `fits`, the whole range. */
   bedrooms: string
   dwellings: string
   url: string
@@ -32,8 +34,10 @@ export interface Evaluation {
   listing: LiveListing
   area: PlanningArea
   frontage: number | null
-  /** Designs that fit with nothing in the way and offer 3+ bedroom homes. */
+  /** Designs that fit with nothing in the way and offer 3+ bedroom homes (the team digest). */
   designs: DesignLine[]
+  /** Every design that fits with nothing in the way, whatever its bedrooms (user alerts filter these). */
+  fits: DesignLine[]
   /** Affected land restrictions and checks that could not run, e.g. "Heritage", "Frontage not checked". */
   flags: string[]
   /** Zoning could not be read, so whether a design is allowed is unknown. */
@@ -70,21 +74,23 @@ export async function evaluateListing(l: LiveListing, deps: EvalDeps): Promise<E
   const strata = isStrataUnit(l.address)
   if (strata) flags.push("Strata unit")
 
-  const designs = checksFailed || strata
+  const clear = checksFailed || strata
     ? []
-    : buildablePatterns({ landSize: l.landSize, frontage }, area, zoning)
-        .filter((f) => f.caveat === null && offersThreeBed(f.pattern))
-        .map((f) => ({
-          name: f.pattern.name,
-          variant: f.variant,
-          bedrooms: threeBedLabel(f.pattern)!,
-          dwellings: formatRange(f.dwellings),
-          url: f.pattern.url,
-        }))
+    : buildablePatterns({ landSize: l.landSize, frontage }, area, zoning).filter((f) => f.caveat === null)
+  const line = (f: (typeof clear)[number], bedrooms: string): DesignLine => ({
+    id: f.pattern.id,
+    name: f.pattern.name,
+    variant: f.variant,
+    bedrooms,
+    dwellings: formatRange(f.dwellings),
+    url: f.pattern.url,
+  })
+  const fits = clear.map((f) => line(f, f.pattern.bedrooms))
+  const designs = clear.filter((f) => offersThreeBed(f.pattern)).map((f) => line(f, threeBedLabel(f.pattern)!))
   const qualifies = designs.length > 0
   const hasLand = l.landSize !== null && l.landSize > 0
   const unchecked = !qualifies && hasLand && !strata && (checksFailed || area === "unknown")
-  return { listing: l, area, frontage, designs, flags, checksFailed, qualifies, unchecked }
+  return { listing: l, area, frontage, designs, fits, flags, checksFailed, qualifies, unchecked }
 }
 
 /** Runs `fn` over `items`, at most `limit` at once, results in input order. */

@@ -24,6 +24,8 @@ import { suburbAt } from "./suburb-at"
 import type { AddressHit } from "./address-search"
 import { loadJSON, saveJSON } from "./persist"
 import { normaliseDesignIds } from "./designs"
+import { useAlertPrefs, type AlertPrefsStatus } from "./use-alert-prefs"
+import type { AlertPrefs } from "./alert-prefs"
 import { filterByFrontage, frontageApplies, frontageFor, type FrontageLookup } from "./frontage"
 import { filterByStation } from "./stations"
 import { config } from "./config"
@@ -152,6 +154,12 @@ interface N3X7State {
   /** Pattern Book designs the user builds (Settings); their listing alerts look for sites that fit them. */
   designIds: string[]
   setDesignIds: (ids: string[]) => void
+  /** The user's designs and listing alerts, kept by the API for the daily alert email. */
+  alertPrefs: AlertPrefs
+  alertPrefsStatus: AlertPrefsStatus
+  alertPrefsError: string | null
+  updateAlertPrefs: (fn: (p: AlertPrefs) => AlertPrefs) => void
+  reloadAlertPrefs: () => Promise<void>
 }
 
 const N3X7Context = createContext<N3X7State | null>(null)
@@ -160,7 +168,6 @@ const KEYS = {
   saved: "n3x7.saved",
   contracts: "n3x7.contracts",
   savedLive: "n3x7.savedLive",
-  designs: "n3x7.designs",
 }
 
 let msgCounter = 0
@@ -169,7 +176,6 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
   const [hydrated, setHydrated] = useState(false)
   const [user, setUser] = useState<DemoUser | null>(null)
   const [savedIds, setSavedIds] = useState<string[]>([])
-  const [designIds, setDesignIdsState] = useState<string[]>([])
   const [contractRequests, setContractRequests] = useState<
     Record<string, ContractRequest>
   >({})
@@ -218,7 +224,6 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
       setSavedIds(loadJSON<string[]>(KEYS.saved, []))
       setContractRequests(loadJSON<Record<string, ContractRequest>>(KEYS.contracts, {}))
       setSavedLive(loadJSON<Record<string, LiveListing>>(KEYS.savedLive, {}))
-      setDesignIdsState(normaliseDesignIds(loadJSON<unknown>(KEYS.designs, [])))
       setHydrated(true)
     })
     return () => {
@@ -235,11 +240,13 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (hydrated) saveJSON(KEYS.savedLive, savedLive)
   }, [hydrated, savedLive])
-  useEffect(() => {
-    if (hydrated) saveJSON(KEYS.designs, designIds)
-  }, [hydrated, designIds])
-
-  const setDesignIds = useCallback((ids: string[]) => setDesignIdsState(normaliseDesignIds(ids)), [])
+  const alerts = useAlertPrefs(user !== null)
+  const designIds = alerts.prefs.designIds
+  const updateAlertPrefs = alerts.update
+  const setDesignIds = useCallback(
+    (ids: string[]) => updateAlertPrefs((p) => ({ ...p, designIds: normaliseDesignIds(ids) })),
+    [updateAlertPrefs],
+  )
 
   const toggleSave = useCallback((id: string) => {
     setSavedIds((prev) =>
@@ -624,10 +631,20 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
       skipRpData,
       designIds,
       setDesignIds,
+      alertPrefs: alerts.prefs,
+      alertPrefsStatus: alerts.status,
+      alertPrefsError: alerts.error,
+      updateAlertPrefs,
+      reloadAlertPrefs: alerts.reload,
     }),
     [
       designIds,
       setDesignIds,
+      alerts.prefs,
+      alerts.status,
+      alerts.error,
+      updateAlertPrefs,
+      alerts.reload,
       savedIds,
       toggleSave,
       selectedId,

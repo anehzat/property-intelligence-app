@@ -21,12 +21,12 @@ export interface DigestEmail {
   text: string
 }
 
-const esc = (s: string) =>
+export const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;")
 
 const AREA_LABEL = { lmr: "LMR", tod: "TOD", outside: "Outside LMR/TOD", unknown: "LMR/TOD unknown" } as const
 
-const C = {
+export const C = {
   text: "#1f2328",
   muted: "#59636e",
   border: "#d1d9e0",
@@ -49,7 +49,7 @@ function order(newIds: Set<string>) {
     x.listing.address.localeCompare(y.listing.address)
 }
 
-function facts(e: Evaluation): string[] {
+export function facts(e: Evaluation): string[] {
   const l = e.listing
   return [
     l.priceLabel ?? "Price not given",
@@ -60,7 +60,17 @@ function facts(e: Evaluation): string[] {
   ].filter((x): x is string => x !== null)
 }
 
-const otherFlags = (e: Evaluation) => e.flags.filter((f) => f !== "Frontage not checked" && f !== "LMR/TOD not checked")
+export const otherFlags = (e: Evaluation) => e.flags.filter((f) => f !== "Frontage not checked" && f !== "LMR/TOD not checked")
+
+/** Cotality disclaimers in the email footer, as Cotality's display requirements ask. */
+export function legalBlock(legal: LegalSection[]): string {
+  return legal
+    .map(
+      (sec) =>
+        `<p style="font-size:11px;font-weight:600;margin:12px 0 2px">${esc(sec.title)}</p>${sec.paragraphs.map((p) => `<p style="font-size:11px;color:${C.muted};margin:0 0 4px">${esc(p)}</p>`).join("")}`,
+    )
+    .join("")
+}
 
 export function renderDigest(input: DigestInput): DigestEmail {
   const { date, suburbs, newIds, legal, logoUrl } = input
@@ -119,12 +129,7 @@ ${flags.length ? `<div style="font-size:12px;color:${C.flag};margin-top:4px">Che
 <p style="font-size:12px;color:${C.muted};margin:0 0 6px">NSW planning lookups failed for these lots, so whether a design fits is unknown. They are checked again tomorrow.</p>
 ${allUnchecked.map((e) => `<div style="font-size:13px;margin:4px 0">${esc(e.listing.address)} <span style="font-size:12px;color:${C.flag}">(${e.flags.map(esc).join(", ")})</span></div>`).join("")}`
     : ""
-  const legalHtml = legal
-    .map(
-      (sec) =>
-        `<p style="font-size:11px;font-weight:600;margin:12px 0 2px">${esc(sec.title)}</p>${sec.paragraphs.map((p) => `<p style="font-size:11px;color:${C.muted};margin:0 0 4px">${esc(p)}</p>`).join("")}`,
-    )
-    .join("")
+  const legalHtml = legalBlock(legal)
 
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head><body style="margin:0;padding:0;background:#ffffff">
 <div style="max-width:680px;margin:0 auto;padding:16px;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:${C.text}">

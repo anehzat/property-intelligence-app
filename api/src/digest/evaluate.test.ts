@@ -118,3 +118,19 @@ test("unchecked: a lot with land size that NSW lookups could not check", async (
   assert.equal((await evaluateListing(listing({ landSize: null }), deps({ checks: async () => { throw new Error("403") } }))).unchecked, false)
   assert.equal((await evaluateListing(listing({ address: "5/2 X St" }), deps({ checks: async () => { throw new Error("403") } }))).unchecked, false)
 })
+
+test("fits lists every clear design with its id and full bedroom range; designs keep the 3+ part", async () => {
+  const e = await evaluateListing(listing({ landSize: 700 }), deps({ frontage: async () => 20 }))
+  const t1 = e.fits.find((d) => d.id === "terraces-01" && d.variant === "main")
+  assert.equal(t1?.bedrooms, "3-4")
+  const manorFit = e.fits.find((d) => d.id === "manor-homes-01")
+  const manorDesign = e.designs.find((d) => d.id === "manor-homes-01")
+  assert.equal(manorFit?.bedrooms, "1-3")
+  assert.equal(manorDesign?.bedrooms, "3")
+  assert.ok(e.designs.every((d) => e.fits.some((f) => f.id === d.id && f.variant === d.variant)))
+})
+
+test("a strata unit or unread zoning has no fits", async () => {
+  assert.deepEqual((await evaluateListing(listing({ address: "5/27 William St Marrickville" }), deps())).fits, [])
+  assert.deepEqual((await evaluateListing(listing(), deps({ checks: async () => checks(null) }))).fits, [])
+})

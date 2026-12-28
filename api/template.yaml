@@ -87,7 +87,7 @@ Resources:
       CorsConfiguration:
         AllowOrigins: !Ref AllowedOrigins
         AllowHeaders: [authorization, content-type]
-        AllowMethods: [GET, POST, DELETE, OPTIONS]
+        AllowMethods: [GET, POST, PUT, DELETE, OPTIONS]
         MaxAge: 600
       DefaultRouteSettings:
         ThrottlingBurstLimit: 20
@@ -132,6 +132,47 @@ Resources:
       KeySchema:
         - AttributeName: rpSub
           KeyType: HASH
+      SSESpecification:
+        SSEEnabled: true
+
+  # Each staff user's listing alerts and the Pattern Book designs they build (Settings), keyed by Cognito sub.
+  AlertPrefs:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: n3x7-alerts
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+      SSESpecification:
+        SSEEnabled: true
+
+  # Which listings each user's alert email already sent, so it only sends what's new. Rows expire after a year.
+  AlertSent:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: n3x7-alert-sent
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: propertyId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+        - AttributeName: propertyId
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
       SSESpecification:
         SSEEnabled: true
 
@@ -182,6 +223,7 @@ Resources:
           ACCOUNTS_TABLE: !Ref RpDataAccounts
           KMS_KEY_ID: !GetAtt RpDataKey.Arn
           REDIRECT_ORIGINS: !Join [",", !Ref AllowedOrigins]
+          ALERTS_TABLE: !Ref AlertPrefs
       Policies:
         - Statement:
             - Effect: Allow
@@ -197,6 +239,11 @@ Resources:
               Resource:
                 - !GetAtt RpDataLinks.Arn
                 - !GetAtt RpDataAccounts.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+              Resource: !GetAtt AlertPrefs.Arn
             - Effect: Allow
               Action:
                 - kms:Encrypt
@@ -251,8 +298,21 @@ Resources:
             ApiId: !Ref HttpApi
             Path: /legal/disclaimers
             Method: GET
+        AlertsGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /alerts
+            Method: GET
+        AlertsPut:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /alerts
+            Method: PUT
 
-  # Daily opportunity digest: 08:00 Sydney, for-sale lots where a 3+ bedroom Pattern Book design fits.
+  # Daily opportunity digest: 08:00 Sydney, for-sale lots where a 3+ bedroom Pattern Book design fits,
+  # then each user's alert email (their suburbs and designs), sent only when there's something new.
   DigestSeen:
     Type: AWS::DynamoDB::Table
     DeletionPolicy: Retain
@@ -285,7 +345,8 @@ Resources:
       Runtime: nodejs22.x
       Architectures: [arm64]
       MemorySize: 512
-      Timeout: 600
+      # Lambda's maximum: users' alert suburbs are searched on top of the team's.
+      Timeout: 900
       # The scheduler invokes asynchronously; Lambda would otherwise retry a failed run twice and repeat the alert email.
       EventInvokeConfig:
         MaximumRetryAttempts: 0
@@ -298,6 +359,9 @@ Resources:
           DIGEST_FROM: !Ref DigestFrom
           DIGEST_ALERT_TO: !Ref DigestAlertTo
           DIGEST_LOGO_URL: https://next.eronka.com/cotality-logo.png
+          APP_URL: https://next.eronka.com
+          ALERTS_TABLE: !Ref AlertPrefs
+          SENT_TABLE: !Ref AlertSent
       Policies:
         - Statement:
             - Effect: Allow
@@ -308,6 +372,16 @@ Resources:
                 - dynamodb:BatchGetItem
                 - dynamodb:PutItem
               Resource: !GetAtt DigestSeen.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:Scan
+                - dynamodb:PutItem
+              Resource: !GetAtt AlertPrefs.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:BatchGetItem
+                - dynamodb:BatchWriteItem
+              Resource: !GetAtt AlertSent.Arn
             - Effect: Allow
               Action: ses:SendEmail
               Resource: !Sub arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/*

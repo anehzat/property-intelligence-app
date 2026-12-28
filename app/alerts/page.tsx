@@ -6,17 +6,15 @@ import { Badge } from "@/components/ui/badge"
 import { Switch } from "@/components/ui/switch"
 import { Button } from "@/components/ui/button"
 import { ListingAlertDialog, type ListingAlertDraft } from "@/components/listing-alert-dialog"
-import { alerts as seedAlerts } from "@/lib/mock-data"
-import { listingAlert, listingAlertDescription, listingAlertTitle, restoreAlerts, suburbsInUse } from "@/lib/alerts"
+import { alerts as demoAlerts } from "@/lib/mock-data"
+import { listingAlertDescription, listingAlertTitle, suburbsInUse } from "@/lib/alerts"
+import { toAlertItem, type StoredAlert } from "@/lib/alert-prefs"
 import { useN3X7 } from "@/lib/store"
 import { designNames } from "@/lib/designs"
 import { suburbLabel } from "@/lib/suburb-search"
-import { loadJSON, saveJSON } from "@/lib/persist"
 import type { AlertItem } from "@/lib/types"
-import { useEffect, useState } from "react"
-import { Bell, MapPinned, FileText, Home, Pencil, Plus } from "lucide-react"
-
-const STORAGE_KEY = "n3x7.alerts"
+import { useState } from "react"
+import { Bell, MapPinned, FileText, Home, Loader2, Pencil, Plus } from "lucide-react"
 
 const categoryMeta: Record<
   AlertItem["category"],
@@ -32,43 +30,37 @@ function newId(): string {
 }
 
 export default function AlertsPage() {
-  const { designIds } = useN3X7()
-  const [items, setItems] = useState<AlertItem[]>(seedAlerts)
-  const [hydrated, setHydrated] = useState(false)
+  const { designIds, alertPrefs, alertPrefsStatus, alertPrefsError, updateAlertPrefs, reloadAlertPrefs } = useN3X7()
+  // The zoning and planning cards are demo content: their switches aren't saved.
+  const [demo, setDemo] = useState<AlertItem[]>(demoAlerts)
   // undefined: closed; null: creating; an alert: editing it
   const [editing, setEditing] = useState<AlertItem | null | undefined>(undefined)
 
-  useEffect(() => {
-    setItems(restoreAlerts(loadJSON<unknown>(STORAGE_KEY, null), seedAlerts))
-    setHydrated(true)
-  }, [])
+  const listing = alertPrefs.alerts.map(toAlertItem)
+  const items = [...listing, ...demo]
+  const ready = alertPrefsStatus === "ready"
 
-  useEffect(() => {
-    if (hydrated) saveJSON(STORAGE_KEY, items)
-  }, [hydrated, items])
+  const setAlerts = (fn: (alerts: StoredAlert[]) => StoredAlert[]) =>
+    updateAlertPrefs((p) => ({ ...p, alerts: fn(p.alerts) }))
 
-  function toggle(id: string) {
-    setItems((prev) =>
-      prev.map((a) => (a.id === id ? { ...a, active: !a.active } : a)),
-    )
+  function toggle(alert: AlertItem) {
+    if (alert.criteria) setAlerts((all) => all.map((a) => (a.id === alert.id ? { ...a, active: !a.active } : a)))
+    else setDemo((prev) => prev.map((a) => (a.id === alert.id ? { ...a, active: !a.active } : a)))
   }
 
   function save({ criteria, frequency }: ListingAlertDraft) {
+    const f = frequency === "Weekly" ? "Weekly" : "Daily digest"
     if (editing) {
-      const next = listingAlert(editing.id, criteria, frequency, {
-        active: editing.active,
-        lastTriggered: editing.lastTriggered,
-      })
-      setItems((prev) => prev.map((a) => (a.id === editing.id ? next : a)))
+      setAlerts((all) => all.map((a) => (a.id === editing.id ? { ...a, criteria, frequency: f } : a)))
     } else {
-      setItems((prev) => [listingAlert(newId(), criteria, frequency), ...prev])
+      setAlerts((all) => [{ id: newId(), criteria, frequency: f, active: true }, ...all])
     }
     setEditing(undefined)
   }
 
   function remove() {
     if (!editing) return
-    setItems((prev) => prev.filter((a) => a.id !== editing.id))
+    setAlerts((all) => all.filter((a) => a.id !== editing.id))
     setEditing(undefined)
   }
 
@@ -87,11 +79,43 @@ export default function AlertsPage() {
               new listings.
             </p>
           </div>
-          <Button size="sm" className="gap-2" onClick={() => setEditing(null)}>
+          <Button size="sm" className="gap-2" disabled={!ready} onClick={() => setEditing(null)}>
             <Plus className="size-4" />
             New Alert
           </Button>
         </div>
+
+        {alertPrefsStatus === "loading" && (
+          <p role="status" className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 className="size-4 animate-spin" /> Loading your listing alerts…
+          </p>
+        )}
+        {alertPrefsStatus === "error" && (
+          <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">
+            <span>Couldn&apos;t load your listing alerts: {alertPrefsError}</span>
+            <Button size="sm" variant="outline" onClick={() => void reloadAlertPrefs()}>
+              Try again
+            </Button>
+          </div>
+        )}
+        {ready && alertPrefsError && (
+          <p role="alert" className="mb-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">
+            {alertPrefsError}
+          </p>
+        )}
+        {ready && listing.length === 0 && (
+          <Card className="mb-3 flex-row items-center justify-between gap-4 border border-dashed p-4">
+            <div>
+              <p className="font-medium">No listing alerts yet</p>
+              <p className="text-sm text-muted-foreground">
+                Pick suburbs to watch, and get an email when a site where your designs fit lists for sale.
+              </p>
+            </div>
+            <Button size="sm" variant="outline" onClick={() => setEditing(null)}>
+              Create one
+            </Button>
+          </Card>
+        )}
 
         <div className="flex flex-col gap-3">
           {items.map((alert) => {
@@ -159,6 +183,7 @@ export default function AlertsPage() {
                     <Button
                       variant="ghost"
                       size="icon-sm"
+                      disabled={!ready}
                       onClick={() => setEditing(alert)}
                       aria-label={`Edit ${title}`}
                     >
@@ -167,7 +192,8 @@ export default function AlertsPage() {
                   )}
                   <Switch
                     checked={alert.active}
-                    onCheckedChange={() => toggle(alert.id)}
+                    disabled={!!c && !ready}
+                    onCheckedChange={() => toggle(alert)}
                     aria-label={`Toggle ${title}`}
                   />
                 </div>

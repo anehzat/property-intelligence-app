@@ -2,7 +2,8 @@
 import { SendEmailCommand, SESv2Client } from "@aws-sdk/client-sesv2"
 import { createCotality } from "./cotality.ts"
 import { nodeEvalDeps } from "./digest/evaluate.ts"
-import { runDigest, type Mail } from "./digest/run.ts"
+import { runDigest, type Mail, type RunResult } from "./digest/run.ts"
+import { createDynamoPrefsStore, createDynamoSentStore } from "./alerts-store.ts"
 import { createDynamoSeenStore } from "./digest/seen.ts"
 import { loadLegal } from "./legal.ts"
 import { loadCreds } from "./secret.ts"
@@ -31,7 +32,7 @@ async function send(m: Mail): Promise<void> {
   )
 }
 
-export async function handler(): Promise<{ sent: number; qualifying: number }> {
+export async function handler(): Promise<RunResult> {
   // Always the client credentials: a scheduled run has no signed-in user to link RP Data.
   const client = createCotality(loadCreds)
   const result = await runDigest({
@@ -41,11 +42,14 @@ export async function handler(): Promise<{ sent: number; qualifying: number }> {
     legal: () => loadLegal((category, key) => client.legalContent(category, key)),
     send,
     now: () => new Date(),
+    prefs: process.env.ALERTS_TABLE ? createDynamoPrefsStore(process.env.ALERTS_TABLE) : undefined,
+    sent: process.env.SENT_TABLE ? createDynamoSentStore(process.env.SENT_TABLE) : undefined,
     config: {
       suburbs: list(process.env.DIGEST_SUBURBS, ";"),
       to: list(process.env.DIGEST_TO),
       alertTo: list(process.env.DIGEST_ALERT_TO),
       logoUrl: process.env.DIGEST_LOGO_URL ?? "",
+      appUrl: process.env.APP_URL ?? "https://next.eronka.com",
     },
   })
   console.log(JSON.stringify({ msg: "digest sent", ...result }))

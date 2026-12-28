@@ -14,8 +14,9 @@ const ev = (l: LiveListing, qualifies = true): Evaluation => ({
   unchecked: false,
   listing: l, area: "lmr", frontage: 13.2, checksFailed: false, qualifies, flags: qualifies ? ["Heritage"] : [],
   designs: qualifies
-    ? [{ name: "Semis 01", variant: "main", bedrooms: "3-4", dwellings: "2", url: "https://www.planning.nsw.gov.au/x" }]
+    ? [{ id: "semis-01", name: "Semis 01", variant: "main", bedrooms: "3-4", dwellings: "2", url: "https://www.planning.nsw.gov.au/x" }]
     : [],
+  fits: [],
 })
 const legal = [{ key: "k", title: "Cotality General Disclaimer", paragraphs: ["Data is general in nature."] }]
 

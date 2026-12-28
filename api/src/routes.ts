@@ -12,6 +12,8 @@ import {
 } from "./params.ts"
 import { silentLoginUrl, type SilentCreds } from "./rpdata-silent.ts"
 import { RpDataError, type TokenManager } from "./rpdata-tokens.ts"
+import type { PrefsStore } from "./alerts-store.ts"
+import { emptyPrefs, mergeSent, parsePrefs, PrefsError } from "../../lib/alert-prefs.ts"
 
 export interface RouteEvent {
   routeKey: string
@@ -38,8 +40,13 @@ export interface RouteDeps {
   legal: () => Promise<LegalSection[]>
   /** For-sale ids per search, cached; pass one per Lambda instance so the cache outlives a request. */
   activeIds?: (localityId: number, q: ListingsQuery, token?: string) => Promise<ActiveIds>
+  /** Each user's alert settings; /alerts answers 503 without it. */
+  prefs?: PrefsStore
   now?: () => Date
 }
+
+/** Alert settings are a few kilobytes; anything near this is not from the app. */
+const MAX_PREFS_BODY = 64 * 1024
 
 class Unauthorized extends Error {
   constructor() {
@@ -62,7 +69,7 @@ const json = (statusCode: number, data: unknown): RouteResult => ({
 
 function toError(e: unknown): [number, string] {
   if (e instanceof Unauthorized) return [401, e.message]
-  if (e instanceof BadRequest) return [400, e.message]
+  if (e instanceof BadRequest || e instanceof PrefsError) return [400, e.message]
   if (e instanceof RpDataError) return [e.status, e.message]
   if (e instanceof CotalityError && e.status === 401 && e.userToken) {
     return [502, "Cotality rejected the RP Data token"]
@@ -114,6 +121,31 @@ export async function route(
       status = 200
       // Carries a live token: never cache it.
       return { ...json(status, { url }), headers: { "content-type": "application/json", "cache-control": "no-store" } }
+    }
+    if (event.routeKey === "GET /alerts" || event.routeKey === "PUT /alerts") {
+      const id = requireUser()
+      if (!deps.prefs) {
+        status = 503
+        return json(status, { error: "Alerts aren't set up yet" })
+      }
+      const stored = await deps.prefs.get(id)
+      if (event.routeKey === "GET /alerts") {
+        status = 200
+        return json(status, stored?.prefs ?? emptyPrefs)
+      }
+      const text = event.isBase64Encoded ? Buffer.from(event.body ?? "", "base64").toString("utf8") : (event.body ?? "")
+      if (text.length > MAX_PREFS_BODY) throw new BadRequest("Alert settings are too large")
+      let body: unknown
+      try {
+        body = JSON.parse(text)
+      } catch {
+        throw new BadRequest("Body must be JSON")
+      }
+      const prefs = mergeSent(parsePrefs(body), stored?.prefs ?? null)
+      const name = typeof claims.name === "string" && claims.name.trim() ? claims.name.trim().slice(0, 100) : null
+      await deps.prefs.put({ userId: id, email: email ?? null, name, prefs, updatedAt: (deps.now ?? (() => new Date()))().getTime() })
+      status = 200
+      return json(status, prefs)
     }
     if (event.routeKey === "GET /legal/disclaimers") {
       status = 200

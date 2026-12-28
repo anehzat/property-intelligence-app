@@ -9,7 +9,8 @@ import { designPhrase } from "./designs.ts"
 export const alertFrontageOptions = [0, 10, 12, 15, 18, 20, 25]
 /** Minimum land size choices in m²; 0 is Any. */
 export const alertLandSizeOptions = [0, 300, 450, 600, 800, 1000, 1500]
-export const alertFrequencies = ["Real-time", "Daily digest", "Weekly"] as const
+/** The digest runs once a day; Weekly goes out on Mondays. Keep in sync with ALERT_FREQUENCIES in alert-prefs.ts. */
+export const alertFrequencies = ["Daily digest", "Weekly"] as const
 /** Suburbs one user may watch across all their alerts (agreed with the PO). */
 export const MAX_ALERT_SUBURBS = 10
 
@@ -106,31 +107,4 @@ export function listingAlert(
     lastTriggered: rest.lastTriggered ?? "Not yet",
     criteria: c,
   }
-}
-
-function isAlert(a: unknown): a is AlertItem {
-  const x = a as AlertItem | null
-  return (
-    !!x &&
-    typeof x.id === "string" &&
-    typeof x.title === "string" &&
-    typeof x.description === "string" &&
-    (x.category === "zoning" || x.category === "listing" || x.category === "planning") &&
-    typeof x.active === "boolean" &&
-    typeof x.frequency === "string" &&
-    typeof x.lastTriggered === "string"
-  )
-}
-
-/**
- * Alerts read back from storage: anything malformed is dropped, listing alerts get their criteria
- * normalised and their text rewritten, and a value that isn't a list gives the seed alerts.
- */
-export function restoreAlerts(stored: unknown, seed: AlertItem[]): AlertItem[] {
-  if (!Array.isArray(stored)) return seed
-  return stored.filter(isAlert).map((a) =>
-    a.criteria && typeof a.criteria === "object"
-      ? listingAlert(a.id, a.criteria, a.frequency, { active: a.active, lastTriggered: a.lastTriggered })
-      : a,
-  )
 }
