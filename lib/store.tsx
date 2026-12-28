@@ -23,6 +23,9 @@ import { defaultFilters, filterProperties, type Bounds, type Filters } from "./s
 import { suburbAt } from "./suburb-at"
 import type { AddressHit } from "./address-search"
 import { loadJSON, saveJSON } from "./persist"
+import { normaliseDesignIds } from "./designs"
+import { useAlertPrefs, type AlertPrefsStatus } from "./use-alert-prefs"
+import type { AlertPrefs } from "./alert-prefs"
 import { filterByFrontage, frontageApplies, frontageFor, type FrontageLookup } from "./frontage"
 import { filterByStation } from "./stations"
 import { config } from "./config"
@@ -148,6 +151,15 @@ interface N3X7State {
   markRpDataUnlinked: () => void
   rpCanSkip: boolean
   skipRpData: () => void
+  /** Pattern Book designs the user builds (Settings); their listing alerts look for sites that fit them. */
+  designIds: string[]
+  setDesignIds: (ids: string[]) => void
+  /** The user's designs and listing alerts, kept by the API for the daily alert email. */
+  alertPrefs: AlertPrefs
+  alertPrefsStatus: AlertPrefsStatus
+  alertPrefsError: string | null
+  updateAlertPrefs: (fn: (p: AlertPrefs) => AlertPrefs) => void
+  reloadAlertPrefs: () => Promise<void>
 }
 
 const N3X7Context = createContext<N3X7State | null>(null)
@@ -228,6 +240,13 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (hydrated) saveJSON(KEYS.savedLive, savedLive)
   }, [hydrated, savedLive])
+  const alerts = useAlertPrefs(user !== null)
+  const designIds = alerts.prefs.designIds
+  const updateAlertPrefs = alerts.update
+  const setDesignIds = useCallback(
+    (ids: string[]) => updateAlertPrefs((p) => ({ ...p, designIds: normaliseDesignIds(ids) })),
+    [updateAlertPrefs],
+  )
 
   const toggleSave = useCallback((id: string) => {
     setSavedIds((prev) =>
@@ -610,8 +629,22 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
       markRpDataUnlinked,
       rpCanSkip,
       skipRpData,
+      designIds,
+      setDesignIds,
+      alertPrefs: alerts.prefs,
+      alertPrefsStatus: alerts.status,
+      alertPrefsError: alerts.error,
+      updateAlertPrefs,
+      reloadAlertPrefs: alerts.reload,
     }),
     [
+      designIds,
+      setDesignIds,
+      alerts.prefs,
+      alerts.status,
+      alerts.error,
+      updateAlertPrefs,
+      alerts.reload,
       savedIds,
       toggleSave,
       selectedId,

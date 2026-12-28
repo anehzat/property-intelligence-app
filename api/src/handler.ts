@@ -7,6 +7,7 @@ import { createRpAuth, type AuthCreds } from "./rpdata-auth.ts"
 import { silentFrom } from "./rpdata-silent.ts"
 import { createDynamoStore, createKmsCipher } from "./rpdata-store.ts"
 import { createTokenManager } from "./rpdata-tokens.ts"
+import { createDynamoPrefsStore } from "./alerts-store.ts"
 import { loadCreds, loadSecret } from "./secret.ts"
 
 // Missing user fields come through empty, so the auth client reports "unavailable" (502 on /rpdata/*).
@@ -31,6 +32,7 @@ const tokens = createTokenManager({
   }),
   auth: createRpAuth(loadAuthCreds),
 })
+const prefs = process.env.ALERTS_TABLE ? createDynamoPrefsStore(process.env.ALERTS_TABLE) : undefined
 const redirectOrigins = (process.env.REDIRECT_ORIGINS ?? "")
   .split(",")
   .map((o) => o.trim().replace(/\/+$/, ""))
@@ -56,5 +58,6 @@ export async function handler(event: APIGatewayProxyEventV2) {
     silent: silentFrom(secret),
     legal,
     activeIds,
+    prefs,
   }))
 }

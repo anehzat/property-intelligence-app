@@ -256,15 +256,6 @@ export const alerts: AlertItem[] = [
     lastTriggered: "3 hours ago",
   },
   {
-    id: "a2",
-    title: "Notify me when 20m+ frontage sites list in Glebe",
-    description: "Track wide-frontage listings inside the Glebe LMR housing area.",
-    category: "listing",
-    active: true,
-    frequency: "Daily digest",
-    lastTriggered: "Today, 8:00 AM",
-  },
-  {
     id: "a3",
     title: "Notify me when council planning changes occur",
     description: "Monitor Inner West Council planning proposals and DA determinations.",
