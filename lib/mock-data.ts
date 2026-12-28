@@ -6,6 +6,7 @@ import type {
   Suburb,
   TodArea,
 } from "./types"
+import { listingAlert } from "./alerts.ts"
 
 // Demo opens on Glebe (inner west Sydney)
 export const MAP_CENTER: [number, number] = [-33.8795, 151.185]
@@ -255,15 +256,19 @@ export const alerts: AlertItem[] = [
     frequency: "Real-time",
     lastTriggered: "3 hours ago",
   },
-  {
-    id: "a2",
-    title: "Notify me when 20m+ frontage sites list in Glebe",
-    description: "Track wide-frontage listings inside the Glebe LMR housing area.",
-    category: "listing",
-    active: true,
-    frequency: "Daily digest",
-    lastTriggered: "Today, 8:00 AM",
-  },
+  listingAlert(
+    "a2",
+    {
+      suburbs: [
+        { name: "Marrickville", postcode: 2204 },
+        { name: "Dulwich Hill", postcode: 2203 },
+      ],
+      minFrontage: 15,
+      minLandSize: 600,
+    },
+    "Daily digest",
+    { lastTriggered: "Today, 8:00 AM" },
+  ),
   {
     id: "a3",
     title: "Notify me when council planning changes occur",

@@ -79,6 +79,16 @@ export interface AlertItem {
   active: boolean
   frequency: string
   lastTriggered: string
+  /** Listing alerts only: what to watch for. The title and description are written from it. */
+  criteria?: ListingCriteria
+}
+
+export interface ListingCriteria {
+  suburbs: { name: string; postcode: number | null }[]
+  /** Metres; 0 is any. */
+  minFrontage: number
+  /** m²; 0 is any. */
+  minLandSize: number
 }
 
 export interface Suburb {
