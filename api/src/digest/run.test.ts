@@ -4,7 +4,6 @@ import type { CotalityClient } from "../cotality.ts"
 import type { ListingsQuery } from "../types.ts"
 import type { EvalDeps } from "./evaluate.ts"
 import { runDigest, type RunDeps, type Mail } from "./run.ts"
-import type { SeenStore } from "./seen.ts"
 import { createMemoryPrefsStore, createMemorySentStore, type PrefsRecord } from "../alerts-store.ts"
 
 const summary = (id: number) => ({
@@ -28,73 +27,6 @@ const evalDeps: EvalDeps = {
   frontage: async () => 13,
   checks: async () => ({ lot: null, controls: { zoning: ["R2 Low Density Residential"], fsr: [], height: [], minLot: [] }, restrictions: [] }),
 }
-const seen = (): SeenStore => {
-  const m = new Map<string, string>()
-  return { getMany: async (ids) => new Map(ids.filter((i) => m.has(i)).map((i) => [i, m.get(i)!])), putIfAbsent: async (i, d) => void m.set(i, d) }
-}
-
-function deps(over: Partial<RunDeps> = {}) {
-  const sent: Mail[] = []
-  const d: RunDeps = {
-    client: client(),
-    evalDeps,
-    seen: seen(),
-    legal: async () => [{ key: "k", title: "Cotality General Disclaimer", paragraphs: ["p"] }],
-    send: async (m) => void sent.push(m),
-    now: () => new Date("2026-12-22T21:00:00Z"),
-    config: {
-      suburbs: ["Marrickville NSW 2204", "Petersham NSW 2049"],
-      to: ["anehzat@eronka.com", "trong@eronka.com"],
-      alertTo: ["trong@eronka.com"],
-      logoUrl: "https://next.eronka.com/cotality-logo.png",
-    },
-    ...over,
-  }
-  return { d, sent }
-}
-
-test("sends one digest to both recipients, dated in Sydney", async () => {
-  const { d, sent } = deps()
-  const r = await runDigest(d)
-  assert.equal(sent.length, 1)
-  assert.deepEqual(sent[0].to, ["anehzat@eronka.com", "trong@eronka.com"])
-  assert.match(sent[0].subject, /2026-12-23 · 2 lots \(2 new\)/)
-  assert.deepEqual(r, { sent: 1, qualifying: 2, userEmails: 0, userFailures: 0 })
-})
-
-test("when every suburb fails, alerts trong only and throws", async () => {
-  const { d, sent } = deps({ client: client(true) })
-  await assert.rejects(runDigest(d), /every suburb failed/)
-  assert.equal(sent.length, 1)
-  assert.deepEqual(sent[0].to, ["trong@eronka.com"])
-  assert.match(sent[0].subject, /failed/i)
-  assert.match(sent[0].text, /Cotality down/)
-})
-
-test("an unexpected error alerts trong only and rethrows", async () => {
-  const { d, sent } = deps({ seen: { getMany: async () => { throw new Error("ddb") }, putIfAbsent: async () => {} } })
-  await assert.rejects(runDigest(d), /ddb/)
-  assert.deepEqual(sent.map((m) => m.to), [["trong@eronka.com"]])
-})
-
-test("a legal fetch failure still sends, with the stored disclaimer copy", async () => {
-  const { d, sent } = deps({ legal: async () => { throw new Error("legal down") } })
-  await runDigest(d)
-  assert.equal(sent.length, 1)
-  assert.deepEqual(sent[0].to, ["anehzat@eronka.com", "trong@eronka.com"])
-  assert.match(sent[0].html, /Cotality General Disclaimer/)
-  assert.match(sent[0].html, /Australian Copyright Notice/)
-})
-
-test("a listing whose NSW checks fail is named in the digest", async () => {
-  const { d, sent } = deps({ evalDeps: { ...evalDeps, checks: async () => { throw new Error("403") } } })
-  await runDigest(d)
-  assert.match(sent[0].text, /Could not be checked today/)
-  assert.match(sent[0].text, /Zoning not checked/)
-})
-
-// ---- user alert emails ----
-
 const user = (over: Partial<PrefsRecord> = {}, alert: Record<string, unknown> = {}): PrefsRecord => ({
   userId: "u1",
   email: "builder@example.com",
@@ -112,12 +44,65 @@ const user = (over: Partial<PrefsRecord> = {}, alert: Record<string, unknown> = 
   },
   ...over,
 })
-const withUsers = (records: PrefsRecord[], over: Partial<RunDeps> = {}) => {
+function deps(over: Partial<RunDeps> = {}, records: PrefsRecord[] = [user()]) {
+  const sent: Mail[] = []
   const prefs = createMemoryPrefsStore(records)
   const sentStore = createMemorySentStore()
-  const r = deps({ prefs, sent: sentStore, ...over })
-  return { ...r, prefs, sentStore }
+  const d: RunDeps = {
+    client: client(),
+    evalDeps,
+    legal: async () => [{ key: "k", title: "Cotality General Disclaimer", paragraphs: ["p"] }],
+    send: async (m) => void sent.push(m),
+    now: () => new Date("2026-12-22T21:00:00Z"),
+    prefs,
+    sent: sentStore,
+    config: { alertTo: ["trong@eronka.com"], logoUrl: "https://next.eronka.com/cotality-logo.png" },
+    ...over,
+  }
+  return { d, sent, prefs: d.prefs as typeof prefs, sentStore: d.sent as typeof sentStore }
 }
+const withUsers = (records: PrefsRecord[], over: Partial<RunDeps> = {}) => deps(over, records)
+
+test("only alert emails go out: no team digest", async () => {
+  const { d, sent } = deps()
+  const r = await runDigest(d)
+  assert.deepEqual(sent.map((m) => m.to), [["builder@example.com"]])
+  assert.doesNotMatch(sent[0].subject, /opportunities/)
+  assert.deepEqual(r, { searched: 1, userEmails: 1, userFailures: 0 })
+})
+
+test("no due alerts: Cotality is not searched and nothing is sent", async () => {
+  let calls = 0
+  const c = { ...client(), suggestLocality: async () => { calls++; return { localityId: 1, name: "x" } } } as unknown as CotalityClient
+  const { d, sent } = deps({ client: c }, [user({}, { active: false })])
+  assert.deepEqual(await runDigest(d), { searched: 0, userEmails: 0, userFailures: 0 })
+  assert.equal(calls, 0)
+  assert.equal(sent.length, 0)
+})
+
+test("when every suburb fails, alerts trong only and throws", async () => {
+  const { d, sent } = deps({ client: client(true) })
+  await assert.rejects(runDigest(d), /every suburb failed/)
+  assert.equal(sent.length, 1)
+  assert.deepEqual(sent[0].to, ["trong@eronka.com"])
+  assert.match(sent[0].subject, /failed/i)
+  assert.match(sent[0].text, /Cotality down/)
+})
+
+test("unreadable alert settings alert trong and rethrow", async () => {
+  const prefs = { ...createMemoryPrefsStore(), all: async () => { throw new Error("scan denied") } }
+  const { d, sent } = deps({ prefs })
+  await assert.rejects(runDigest(d), /scan denied/)
+  assert.deepEqual(sent.map((m) => m.to), [["trong@eronka.com"]])
+})
+
+test("a legal fetch failure still sends, with the stored disclaimer copy", async () => {
+  const { d, sent } = deps({ legal: async () => { throw new Error("legal down") } })
+  await runDigest(d)
+  assert.equal(sent.length, 1)
+  assert.match(sent[0].html, /Cotality General Disclaimer/)
+  assert.match(sent[0].html, /Australian Copyright Notice/)
+})
 
 test("a user whose design fits gets their own email", async () => {
   const { d, sent, prefs, sentStore } = withUsers([user()])
@@ -181,18 +166,15 @@ test("paused alerts and users without a verified email get nothing", async () =>
   assert.equal((await runDigest(withUsers([user({ email: null })]).d)).userEmails, 0)
 })
 
-test("a suburb only a user watches is searched too, without changing the team digest", async () => {
+test("only the suburbs users watch are searched, each once", async () => {
   const queries: string[] = []
   const c = client()
   const tracking = { ...c, suggestLocality: async (q: string) => { queries.push(q); return c.suggestLocality(q) } } as unknown as CotalityClient
-  const glebe = user({}, { criteria: { suburbs: [{ name: "Glebe", postcode: 2037 }], minFrontage: 0, minLandSize: 0 } })
-  const { d, sent } = withUsers([glebe], { client: tracking })
-  const r = await runDigest(d)
-  assert.deepEqual(queries, ["Marrickville NSW 2204", "Petersham NSW 2049", "Glebe NSW 2037"])
-  assert.equal(r.qualifying, 2)
-  assert.match(sent[0].subject, /2 lots \(2 new\)/)
-  assert.doesNotMatch(sent[0].text, /Glebe/)
-  assert.match(sent.find((m) => m.to[0] === "builder@example.com")!.text, /== Glebe \(1\) ==/)
+  const glebe = user({ userId: "u2", email: "other@example.com" }, { criteria: { suburbs: [{ name: "Glebe", postcode: 2037 }, { name: "Marrickville", postcode: 2204 }], minFrontage: 0, minLandSize: 0 } })
+  const { d, sent } = withUsers([user(), glebe], { client: tracking })
+  await runDigest(d)
+  assert.deepEqual(queries, ["Marrickville NSW 2204", "Glebe NSW 2037"])
+  assert.match(sent.find((m) => m.to[0] === "other@example.com")!.text, /== Glebe \(1\) ==/)
 })
 
 test("a failed user email is reported to the operator and doesn't fail the run", async () => {
@@ -209,14 +191,6 @@ test("a failed user email is reported to the operator and doesn't fail the run",
   const alert = sentMail.find((m) => /alert emails had problems/.test(m.subject))
   assert.deepEqual(alert?.to, ["trong@eronka.com"])
   assert.match(alert!.text, /user u1 failed: .*not verified/)
-})
-
-test("unreadable alert settings still send the team digest and tell the operator", async () => {
-  const prefs = { ...createMemoryPrefsStore(), all: async () => { throw new Error("scan denied") } }
-  const { d, sent } = deps({ prefs, sent: createMemorySentStore() })
-  const r = await runDigest(d)
-  assert.equal(r.sent, 1)
-  assert.ok(sent.some((m) => /alert emails had problems/.test(m.subject) && /scan denied/.test(m.text)))
 })
 
 test("a user's edit during the run wins over the digest's lastSentOn write", async () => {
@@ -242,20 +216,16 @@ test("parseTestRecipients: no `to` is a normal run; a valid list is a test run; 
   assert.throws(() => parseTestRecipients({ to: Array(6).fill("a@b.co") }), /at most 5/)
 })
 
-test("a test run sends only the team digest to the given address and stores nothing", async () => {
+test("a test run sends each user's alert email to the given address only and stores nothing", async () => {
   const { testRunDeps } = await import("./run.ts")
-  const puts: string[] = []
-  const store: SeenStore = { getMany: async () => new Map(), putIfAbsent: async (id) => void puts.push(id) }
-  const prefs = createMemoryPrefsStore([user()])
-  const sentStore = createMemorySentStore()
-  const { d, sent } = deps({ seen: store, prefs, sent: sentStore })
+  const { d, sent, prefs, sentStore } = deps()
+  // Already sent before: a test run still shows it, so there is something to look at.
+  await sentStore.record("u1", ["cl-1"], "2026-12-22")
+  const before = sentStore.dump().size
   const r = await runDigest(testRunDeps(d, ["trong@eronka.com"]))
-  assert.equal(sent.length, 1)
-  assert.deepEqual(sent[0].to, ["trong@eronka.com"])
-  assert.match(sent[0].subject, /^NEXT opportunities · 2026-12-23 · 2 lots \(2 new\)/)
-  assert.equal(r.userEmails, 0)
-  assert.deepEqual(puts, [])
-  // The real run afterwards still sees the user's listings as unsent.
-  const real = deps({ prefs, sent: sentStore })
-  assert.equal((await runDigest(real.d)).userEmails, 1)
+  assert.equal(r.userEmails, 1)
+  assert.deepEqual(sent.map((m) => m.to), [["trong@eronka.com"]])
+  assert.match(sent[0].subject, /^NEXT · 1 new site for Semis 01 · 2026-12-23/)
+  assert.equal(sentStore.dump().size, before)
+  assert.equal((await prefs.get("u1"))?.prefs.alerts[0].lastSentOn, undefined)
 })

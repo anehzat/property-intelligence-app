@@ -1,16 +1,15 @@
-// One digest run: collect, evaluate, mark first-seen, render, send the team digest, then each user's alert email.
-// A failure in the team part alerts the operator and rethrows. A failure for one user is reported to the operator
-// after the others are done, and doesn't fail the run.
+// One digest run: search every suburb a due alert watches, evaluate the lots, then email each user the new ones
+// where their designs fit. A failure before the user loop alerts the operator and rethrows. A failure for one user
+// is reported to the operator after the others are done, and doesn't fail the run.
 import type { CotalityClient } from "../cotality.ts"
 import { LEGAL_ENTRIES, type LegalSection } from "../legal.ts"
 import type { PrefsRecord, PrefsStore, SentStore } from "../alerts-store.ts"
 import { collectAll } from "./collect.ts"
 import { evaluateListing, mapLimit, type EvalDeps } from "./evaluate.ts"
-import { renderDigest } from "./render.ts"
-import { markSeen, sydneyDate, type SeenStore } from "./seen.ts"
 import {
   dueAlerts,
   isSydneyMonday,
+  sydneyDate,
   matchesFor,
   MAX_EMAIL_LISTINGS,
   renderUserEmail,
@@ -28,19 +27,20 @@ export interface Mail {
 export interface RunDeps {
   client: CotalityClient
   evalDeps: EvalDeps
-  seen: SeenStore
   legal(): Promise<LegalSection[]>
   send(msg: Mail): Promise<void>
   now(): Date
-  config: { suburbs: string[]; to: string[]; alertTo: string[]; logoUrl: string; appUrl?: string }
-  /** Users' alert settings and what each was already sent; without both, only the team digest runs. */
-  prefs?: PrefsStore
-  sent?: SentStore
+  config: { alertTo: string[]; logoUrl: string; appUrl?: string }
+  /** Users' alert settings and what each was already sent. */
+  prefs: PrefsStore
+  sent: SentStore
+  /** A test run: every alert email goes here instead of to its user. */
+  testTo?: string[]
 }
 
 export interface RunResult {
-  sent: number
-  qualifying: number
+  /** Lots searched across every due alert's suburbs. */
+  searched: number
   /** Alert emails sent to users. */
   userEmails: number
   /** Users whose alert email failed; the operator was told. */
@@ -92,16 +92,16 @@ export function parseTestRecipients(event: unknown): string[] | null {
 }
 
 /**
- * A test run: the team digest goes to `to` only (failures too), no user gets an alert email, and nothing is
- * stored, so NEW badges and what each user was sent stay as the scheduled run left them.
+ * A test run: each user's alert email (as if nothing had been sent before) goes to `to` instead of the user,
+ * failures too, and nothing is stored, so the next scheduled run still sends everyone what's new for them.
  */
 export function testRunDeps(deps: RunDeps, to: string[]): RunDeps {
   return {
     ...deps,
-    config: { ...deps.config, to, alertTo: to },
-    prefs: undefined,
-    sent: undefined,
-    seen: { getMany: (ids) => deps.seen.getMany(ids), putIfAbsent: async () => {} },
+    config: { ...deps.config, alertTo: to },
+    testTo: to,
+    sent: { sentIds: async () => new Set(), record: async () => {} },
+    prefs: { ...deps.prefs, putIfUnchanged: async () => true },
   }
 }
 
@@ -110,86 +110,63 @@ export async function runDigest(deps: RunDeps): Promise<RunResult> {
   const date = sydneyDate(now)
   const monday = isSydneyMonday(now)
   const failures: string[] = []
+  const result: RunResult = { searched: 0, userEmails: 0, userFailures: 0 }
 
-  let users: PrefsRecord[] = []
-  if (deps.prefs && deps.sent) {
-    try {
-      users = await deps.prefs.all()
-    } catch (e) {
-      // The team digest still goes out; nobody gets an alert email today.
-      failures.push(`Couldn't read alert settings: ${messageOf(e)}`)
-    }
-  }
-
-  let result: RunResult
+  let users: PrefsRecord[]
   let collected: Awaited<ReturnType<typeof collectAll>>
   let evaluations: Awaited<ReturnType<typeof evaluateListing>>[]
   let legal: LegalSection[]
   try {
-    const teamKeys = new Set(deps.config.suburbs.map(key))
-    collected = await collectAll(deps.client, unionSuburbs(deps.config.suburbs, users, monday))
-    const team = collected.filter((s) => teamKeys.has(key(s.suburb)))
-    if (collected.length && collected.every((s) => s.error)) {
+    users = await deps.prefs.all()
+    const suburbs = unionSuburbs(users, monday)
+    if (!suburbs.length) return result
+    collected = await collectAll(deps.client, suburbs)
+    if (collected.every((s) => s.error)) {
       throw new Error(`every suburb failed: ${collected.map((s) => `${s.suburb}: ${s.error}`).join("; ")}`)
     }
     const listings = collected.flatMap((s) => s.searched)
+    result.searched = listings.length
     evaluations = await mapLimit(listings, NSW_CONCURRENCY, (l) => evaluateListing(l, deps.evalDeps))
     legal = await deps.legal().catch(storedLegal)
-
-    const teamIds = new Set(team.flatMap((s) => s.searched.map((l) => l.id)))
-    const teamEvaluations = evaluations.filter((e) => teamIds.has(e.listing.id))
-    const qualifyingIds = teamEvaluations.filter((e) => e.qualifies).map((e) => e.listing.id)
-    let sent = 0
-    if (team.length && deps.config.to.length) {
-      const newIds = await markSeen(qualifyingIds, date, deps.seen)
-      const email = renderDigest({ date, suburbs: team, evaluations: teamEvaluations, newIds, legal, logoUrl: deps.config.logoUrl, appUrl: deps.config.appUrl ?? "https://next.eronka.com" })
-      await deps.send({ to: deps.config.to, ...email })
-      sent = 1
-    }
-    result = { sent, qualifying: qualifyingIds.length, userEmails: 0, userFailures: 0 }
   } catch (e) {
-    await alertOperator(deps, `NEXT digest failed · ${date}`, messageOf(e))
+    await alertOperator(deps, `NEXT alert emails failed · ${date}`, messageOf(e))
     throw e
   }
 
   for (const s of collected) {
-    if (s.error && !deps.config.suburbs.some((t) => key(t) === key(s.suburb))) {
-      failures.push(`Alert suburb ${s.suburb} could not be searched: ${s.error}`)
-    }
+    if (s.error) failures.push(`Alert suburb ${s.suburb} could not be searched: ${s.error}`)
   }
 
-  if (deps.sent && deps.prefs) {
-    for (const rec of users) {
-      if (!rec.email) continue
-      const alerts = dueAlerts(rec, monday)
-      if (!alerts.length) continue
-      try {
-        const matches = matchesFor(rec, alerts, collected, evaluations)
-        if (!matches.length) continue
-        const already = await deps.sent.sentIds(rec.userId, matches.map((m) => m.evaluation.listing.id))
-        const fresh = matches.filter((m) => !already.has(m.evaluation.listing.id)).sort(byPrice)
-        // Only send when there's something new.
-        if (!fresh.length) continue
-        const shown = fresh.slice(0, MAX_EMAIL_LISTINGS)
-        const email = renderUserEmail({
-          rec, date, matches: shown, total: fresh.length, alerts, legal,
-          logoUrl: deps.config.logoUrl, appUrl: deps.config.appUrl ?? "https://next.eronka.com",
-        })
-        await deps.send({ to: [rec.email], ...email })
-        result.userEmails++
-        // Sent before recorded: a failed write may repeat a listing tomorrow, which beats never sending it.
-        await deps.sent.record(rec.userId, shown.map((m) => m.evaluation.listing.id), date)
-        const triggered = new Set(shown.flatMap((m) => m.alertIds))
-        const updated: PrefsRecord = {
-          ...rec,
-          prefs: { ...rec.prefs, alerts: rec.prefs.alerts.map((a) => (triggered.has(a.id) ? { ...a, lastSentOn: date } : a)) },
-        }
-        // If the user saved in the meantime their edit wins; "Last triggered" just stays behind for a day.
-        await deps.prefs.putIfUnchanged(updated, rec.updatedAt)
-      } catch (e) {
-        result.userFailures++
-        failures.push(`Alert email for user ${rec.userId} failed: ${messageOf(e)}`)
+  for (const rec of users) {
+    if (!rec.email) continue
+    const alerts = dueAlerts(rec, monday)
+    if (!alerts.length) continue
+    try {
+      const matches = matchesFor(rec, alerts, collected, evaluations)
+      if (!matches.length) continue
+      const already = await deps.sent.sentIds(rec.userId, matches.map((m) => m.evaluation.listing.id))
+      const fresh = matches.filter((m) => !already.has(m.evaluation.listing.id)).sort(byPrice)
+      // Only send when there's something new.
+      if (!fresh.length) continue
+      const shown = fresh.slice(0, MAX_EMAIL_LISTINGS)
+      const email = renderUserEmail({
+        rec, date, matches: shown, total: fresh.length, alerts, legal,
+        logoUrl: deps.config.logoUrl, appUrl: deps.config.appUrl ?? "https://next.eronka.com",
+      })
+      await deps.send({ to: deps.testTo ?? [rec.email], ...email })
+      result.userEmails++
+      // Sent before recorded: a failed write may repeat a listing tomorrow, which beats never sending it.
+      await deps.sent.record(rec.userId, shown.map((m) => m.evaluation.listing.id), date)
+      const triggered = new Set(shown.flatMap((m) => m.alertIds))
+      const updated: PrefsRecord = {
+        ...rec,
+        prefs: { ...rec.prefs, alerts: rec.prefs.alerts.map((a) => (triggered.has(a.id) ? { ...a, lastSentOn: date } : a)) },
       }
+      // If the user saved in the meantime their edit wins; "Last triggered" just stays behind for a day.
+      await deps.prefs.putIfUnchanged(updated, rec.updatedAt)
+    } catch (e) {
+      result.userFailures++
+      failures.push(`Alert email for user ${rec.userId} failed: ${messageOf(e)}`)
     }
   }
 

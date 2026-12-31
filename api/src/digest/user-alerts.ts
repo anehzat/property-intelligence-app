@@ -13,12 +13,17 @@ import { C, esc, facts, legalBlock, otherFlags } from "./render.ts"
 /** More than this in one email is unreadable; the rest are still unsent, so they go out on the next run. */
 export const MAX_EMAIL_LISTINGS = 50
 
-/** "Marrickville NSW 2204": the form Cotality's suggest service and the team digest use. */
+/** "Marrickville NSW 2204": the form Cotality's suggest service uses. */
 export function suburbQuery(s: { name: string; postcode: number | null }): string {
   return s.postcode == null ? `${s.name} NSW` : `${s.name} NSW ${s.postcode}`
 }
 
 const key = (q: string) => q.trim().toLowerCase().replace(/\s+/g, " ")
+
+/** "YYYY-MM-DD" in Australia/Sydney. */
+export function sydneyDate(now: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Sydney" }).format(now)
+}
 
 /** Weekly alerts go out on Mondays, Sydney time. */
 export function isSydneyMonday(now: Date): boolean {
@@ -32,8 +37,8 @@ export function dueAlerts(rec: PrefsRecord, monday: boolean): StoredAlert[] {
   )
 }
 
-/** Every suburb some due alert watches, as Cotality queries, each once and after `first` (the team's). */
-export function unionSuburbs(first: string[], records: PrefsRecord[], monday: boolean): string[] {
+/** Every suburb some due alert of a user with an email watches, as Cotality queries, each once. */
+export function unionSuburbs(records: PrefsRecord[], monday: boolean): string[] {
   const out: string[] = []
   const seen = new Set<string>()
   const add = (q: string) => {
@@ -42,7 +47,6 @@ export function unionSuburbs(first: string[], records: PrefsRecord[], monday: bo
       out.push(q)
     }
   }
-  first.forEach(add)
   for (const r of records) if (r.email) for (const a of dueAlerts(r, monday)) a.criteria.suburbs.map(suburbQuery).forEach(add)
   return out
 }

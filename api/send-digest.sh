@@ -1,9 +1,9 @@
 #!/bin/bash
 
-# Run the daily opportunity digest now. The 08:00 Sydney schedule is unaffected.
-#   ./send-digest.sh                     the normal run: every DIGEST_TO recipient plus each user's alert email
-#   ./send-digest.sh trong@eronka.com    a test run: only the team digest, only to these addresses (up to 5),
-#                                        no user alert emails, and nothing stored (NEW badges, sent listings)
+# Run the daily listing alert emails now. The 08:00 Sydney schedule is unaffected.
+#   ./send-digest.sh                     the normal run: each user gets the new listings their alerts match
+#   ./send-digest.sh trong@eronka.com    a test run: every user's alert email (as if nothing was sent before)
+#                                        goes only to these addresses (up to 5), and nothing is stored
 set -euo pipefail
 
 AWS_PROFILE=n3x7
@@ -15,12 +15,10 @@ cd "$(dirname "$0")"
 if [ "$#" -gt 0 ]; then
   TO=$(IFS=,; echo "$*")
   PAYLOAD=$(python3 -c 'import json,sys; print(json.dumps({"to": sys.argv[1:]}))' "$@")
-  PROMPT="Send a TEST digest (team digest only, no user alerts, nothing stored) to $TO?"
+  PROMPT="Send a TEST run (every user's alert email, delivered only to $TO, nothing stored)?"
 else
-  TO=$(aws lambda get-function-configuration --function-name $FUNCTION --profile $AWS_PROFILE --region $REGION \
-    --query 'Environment.Variables.DIGEST_TO' --output text)
   PAYLOAD='{}'
-  PROMPT="Send the digest now to $TO, plus every user's alert email?"
+  PROMPT="Send every user's alert email now?"
 fi
 read -p "⚠️  $PROMPT (yes/no): " confirm
 if [ "$confirm" != "yes" ]; then

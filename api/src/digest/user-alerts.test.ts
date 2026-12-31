@@ -1,7 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import type { PrefsRecord } from "../alerts-store.ts"
-import { isSydneyMonday, renderUserEmail, suburbQuery, unionSuburbs } from "./user-alerts.ts"
+import { isSydneyMonday, renderUserEmail, suburbQuery, sydneyDate, unionSuburbs } from "./user-alerts.ts"
 
 const rec = (suburbs: { name: string; postcode: number | null }[], over: Partial<PrefsRecord> = {}): PrefsRecord => ({
   userId: "u", email: "a@b.c", name: null, updatedAt: 0,
@@ -14,13 +14,18 @@ test("suburbs read as Cotality queries", () => {
   assert.equal(suburbQuery({ name: "Glebe", postcode: null }), "Glebe NSW")
 })
 
-test("the union keeps the team's suburbs first and each suburb once", () => {
+test("the union lists each suburb once, skipping users without an email", () => {
   const out = unionSuburbs(
-    ["Marrickville NSW 2204"],
-    [rec([{ name: "marrickville", postcode: 2204 }, { name: "Glebe", postcode: 2037 }]), rec([{ name: "Glebe", postcode: 2037 }]), rec([{ name: "Unverified", postcode: 1 }], { email: null })],
+    [rec([{ name: "Marrickville", postcode: 2204 }, { name: "Glebe", postcode: 2037 }]), rec([{ name: "marrickville", postcode: 2204 }]), rec([{ name: "Unverified", postcode: 1 }], { email: null })],
     false,
   )
   assert.deepEqual(out, ["Marrickville NSW 2204", "Glebe NSW 2037"])
+})
+
+test("sydneyDate uses Sydney's calendar day, not UTC", () => {
+  assert.equal(sydneyDate(new Date("2026-12-22T21:30:00Z")), "2026-12-23")
+  assert.equal(sydneyDate(new Date("2026-06-30T13:59:00Z")), "2026-06-30")
+  assert.equal(sydneyDate(new Date("2026-06-30T14:01:00Z")), "2026-07-01")
 })
 
 test("Monday is judged in Sydney", () => {
