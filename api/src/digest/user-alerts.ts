@@ -117,7 +117,7 @@ export function renderUserEmail(input: UserEmailInput): { subject: string; html:
   const suburbs = suburbList(
     input.alerts.flatMap((a) => a.criteria.suburbs).filter((s, i, all) => all.findIndex((t) => t.name === s.name) === i),
   )
-  const subject = `N3X7 · ${total} new ${total === 1 ? "site" : "sites"} for ${designs} · ${date}`
+  const subject = `NEXT · ${total} new ${total === 1 ? "site" : "sites"} for ${designs} · ${date}`
   const intro = `${total} new for-sale ${total === 1 ? "site" : "sites"} in ${suburbs} where ${designs} fits, by lot area and width, with zoning that allows it.`
   const more = total > matches.length ? `Showing ${matches.length} of ${total}. The rest come in your next alert email.` : ""
   const groups = [...new Set(matches.map((m) => m.suburb))].map((s) => ({
@@ -142,7 +142,7 @@ ${flags.length ? `<div style="font-size:12px;color:${C.flag};margin-top:4px">Che
 <p style="font-size:13px;color:${C.muted};margin:0 0 8px">${esc(intro)} Land restrictions are listed to check, not excluded. Indicative only, not a substitute for a Section 10.7 planning certificate.</p>
 ${more ? `<p style="font-size:13px;margin:0 0 8px">${esc(more)}</p>` : ""}
 ${groups.map((g) => `<h3 style="font-size:15px;margin:20px 0 4px">${esc(g.suburb)} (${g.rows.length})</h3><table cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse">${g.rows.map(row).join("")}</table>`).join("")}
-<p style="font-size:12px;color:${C.muted};margin:24px 0 0">You get this because of your N3X7 listing alerts (designs: ${esc(chosen)}). <a href="${esc(alertsUrl)}" style="color:${C.accent}">Change your alerts</a>.</p>
+<p style="font-size:12px;color:${C.muted};margin:24px 0 0">You get this because of your NEXT listing alerts (designs: ${esc(chosen)}). <a href="${esc(alertsUrl)}" style="color:${C.accent}">Change your alerts</a>.</p>
 <div style="margin-top:20px;background:${C.band};padding:12px 16px;border-radius:6px"><img src="${esc(logoUrl)}" alt="Cotality" width="120" style="display:block;height:auto"></div>
 <div style="margin-top:4px">${legalBlock(legal)}</div>
 </div></body></html>`
@@ -158,7 +158,7 @@ ${groups.map((g) => `<h3 style="font-size:15px;margin:20px 0 4px">${esc(g.suburb
       if (flags.length) lines.push(`  Check: ${flags.join(", ")}`)
     }
   }
-  lines.push("", `You get this because of your N3X7 listing alerts (designs: ${chosen}). Change them: ${alertsUrl}`)
+  lines.push("", `You get this because of your NEXT listing alerts (designs: ${chosen}). Change them: ${alertsUrl}`)
   lines.push("", "Source: Cotality®")
   for (const sec of legal) lines.push("", sec.title, ...sec.paragraphs)
   return { subject, html, text: lines.join("\n") }

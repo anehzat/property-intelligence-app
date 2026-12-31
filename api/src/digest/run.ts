@@ -115,7 +115,7 @@ export async function runDigest(deps: RunDeps): Promise<RunResult> {
     }
     result = { sent, qualifying: qualifyingIds.length, userEmails: 0, userFailures: 0 }
   } catch (e) {
-    await alertOperator(deps, `N3X7 digest failed · ${date}`, messageOf(e))
+    await alertOperator(deps, `NEXT digest failed · ${date}`, messageOf(e))
     throw e
   }
 
@@ -160,6 +160,6 @@ export async function runDigest(deps: RunDeps): Promise<RunResult> {
     }
   }
 
-  if (failures.length) await alertOperator(deps, `N3X7 alert emails had problems · ${date}`, failures.join("\n\n"))
+  if (failures.length) await alertOperator(deps, `NEXT alert emails had problems · ${date}`, failures.join("\n\n"))
   return result
 }

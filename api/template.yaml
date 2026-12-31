@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
-Description: N3X7 Cotality API (Cognito + HTTP API + Lambda)
+Description: NEXT Cotality API (Cognito + HTTP API + Lambda)
 
 Parameters:
   AllowedOrigins:
@@ -181,7 +181,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      Description: Encrypts RP Data refresh tokens for N3X7
+      Description: Encrypts RP Data refresh tokens for NEXT
       EnableKeyRotation: true
       KeyPolicy:
         Version: "2012-10-17"
@@ -409,7 +409,7 @@ Resources:
     Type: AWS::Scheduler::Schedule
     Properties:
       Name: n3x7-digest-daily
-      Description: N3X7 opportunity digest, 08:00 Sydney time
+      Description: NEXT opportunity digest, 08:00 Sydney time
       ScheduleExpression: cron(0 8 * * ? *)
       ScheduleExpressionTimezone: Australia/Sydney
       FlexibleTimeWindow:

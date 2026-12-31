@@ -76,7 +76,7 @@ export function renderDigest(input: DigestInput): DigestEmail {
   const { date, suburbs, newIds, legal, logoUrl } = input
   const qualifying = input.evaluations.filter((e) => e.qualifies)
   const newCount = qualifying.filter((e) => newIds.has(e.listing.id)).length
-  const subject = `N3X7 opportunities · ${date} · ${qualifying.length} lots (${newCount} new)`
+  const subject = `NEXT opportunities · ${date} · ${qualifying.length} lots (${newCount} new)`
   const bySuburb = suburbs.map((s) => {
     const ids = new Set(s.searched.map((l) => l.id))
     const unchecked = input.evaluations.filter((e) => e.unchecked && ids.has(e.listing.id))

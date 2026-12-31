@@ -36,7 +36,7 @@ if aws secretsmanager describe-secret --secret-id $SECRET_ID --region $REGION --
   echo "✅ Updated secret $SECRET_ID (base URL: $COTALITY_BASE_URL, data auth: $COTALITY_DATA_AUTH)"
 else
   aws secretsmanager create-secret --name $SECRET_ID --secret-string "file://$TMP" \
-    --description "Cotality API client credentials for N3X7" \
+    --description "Cotality API client credentials for NEXT" \
     --region $REGION --profile $AWS_PROFILE > /dev/null
   echo "✅ Created secret $SECRET_ID (base URL: $COTALITY_BASE_URL, data auth: $COTALITY_DATA_AUTH)"
 fi

@@ -17,7 +17,7 @@ interface Entry {
 }
 
 /**
- * What N3X7 shows today: NSW for-sale listings, agent details and a map of them.
+ * What NEXT shows today: NSW for-sale listings, agent details and a map of them.
  * The Service Agent Statement applies to Victorian data only, so it is not listed.
  */
 export const LEGAL_ENTRIES: Entry[] = [

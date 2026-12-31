@@ -152,9 +152,9 @@ export function SearchBar() {
             enterWhileComposing.current = false
             submit(e.currentTarget.value)
           }}
-          placeholder={features.ai ? "Search address, suburb or ask N3X7 anything..." : "Search address or suburb..."}
+          placeholder={features.ai ? "Search address, suburb or ask NEXT anything..." : "Search address or suburb..."}
           className="h-full min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
-          aria-label={features.ai ? "Search properties or ask N3X7" : "Search properties"}
+          aria-label={features.ai ? "Search properties or ask NEXT" : "Search properties"}
         />
         <kbd className="hidden shrink-0 items-center gap-1 rounded-md border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:flex">
           Enter

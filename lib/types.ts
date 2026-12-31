@@ -115,7 +115,7 @@ export interface ContractRequest {
   message: string
 }
 
-// Live listings from the N3X7 API (Cotality). Keep in sync with api/src/types.ts.
+// Live listings from the NEXT API (Cotality). Keep in sync with api/src/types.ts.
 export interface LiveListing {
   id: string
   cotalityId: number

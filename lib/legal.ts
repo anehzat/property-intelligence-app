@@ -1,4 +1,4 @@
-// Cotality disclaimers, served by the N3X7 API from Cotality's Content Services.
+// Cotality disclaimers, served by the NEXT API from Cotality's Content Services.
 
 export interface LegalSection {
   key: string

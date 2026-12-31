@@ -42,7 +42,7 @@ export const RPDATA_ERROR_MESSAGES: Record<RpErrorKey, string> = {
   cancelled: "RP Data sign-in was cancelled.",
   expired: "The RP Data sign-in link expired. Please try again.",
   failed: "RP Data sign-in failed. Please try again.",
-  in_use: "This RP Data account is already linked to another N3X7 user. Contact your N3X7 admin.",
+  in_use: "This RP Data account is already linked to another NEXT user. Contact your NEXT admin.",
   connect_failed: "Couldn't connect your RP Data account. Please try again.",
 }
 

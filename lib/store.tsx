@@ -211,7 +211,7 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
       id: "seed-1",
       role: "assistant",
       content:
-        "Hi, I'm N3X7 — your AI property analyst. Ask me about TOD areas, LMR upside, frontage, or how suburbs compare. Select a property to give me more context.",
+        "Hi, I'm NEXT — your AI property analyst. Ask me about TOD areas, LMR upside, frontage, or how suburbs compare. Select a property to give me more context.",
     },
   ])
 

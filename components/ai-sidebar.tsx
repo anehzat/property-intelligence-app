@@ -35,7 +35,7 @@ export function AISidebar({ className }: { className?: string }) {
           <Sparkles className="size-4 text-ai" />
         </div>
         <div className="leading-tight">
-          <h2 className="text-sm font-semibold text-foreground">Ask N3X7</h2>
+          <h2 className="text-sm font-semibold text-foreground">Ask NEXT</h2>
           <p className="text-[11px] text-muted-foreground">
             {selectedProperty
               ? `Context: ${selectedProperty.address}`

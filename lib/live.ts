@@ -101,7 +101,7 @@ export async function fetchLive<T>(
   try {
     r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } })
   } catch {
-    throw new LiveError(0, "Can't reach the N3X7 API.")
+    throw new LiveError(0, "Can't reach the NEXT API.")
   }
   const body: unknown = await r.json().catch(() => null)
   if (!r.ok) {
@@ -115,6 +115,6 @@ export async function fetchLive<T>(
           : `Request failed (${r.status}).`,
     )
   }
-  if (!guard(body)) throw new LiveError(r.status, "Unexpected response from the N3X7 API.")
+  if (!guard(body)) throw new LiveError(r.status, "Unexpected response from the NEXT API.")
   return body
 }

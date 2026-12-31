@@ -36,7 +36,7 @@ export interface RouteDeps {
   redirectOrigins: string[]
   /** Null until Cotality has issued the silent login API key and secret. */
   silent: SilentCreds | null
-  /** Cotality disclaimers for the data N3X7 shows; never fails (falls back to a stored copy). */
+  /** Cotality disclaimers for the data NEXT shows; never fails (falls back to a stored copy). */
   legal: () => Promise<LegalSection[]>
   /** For-sale ids per search, cached; pass one per Lambda instance so the cache outlives a request. */
   activeIds?: (localityId: number, q: ListingsQuery, token?: string) => Promise<ActiveIds>

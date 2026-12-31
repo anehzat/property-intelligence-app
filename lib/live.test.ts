@@ -81,7 +81,7 @@ test("fetchLive rejects unexpected shapes and network failures", async () => {
     globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch
     await assert.rejects(fetchLive("u", "t", isListingsResponse), /Unexpected response/)
     globalThis.fetch = (async () => { throw new TypeError("fetch failed") }) as typeof fetch
-    await assert.rejects(fetchLive("u", "t", isListingsResponse), /Can't reach the N3X7 API/)
+    await assert.rejects(fetchLive("u", "t", isListingsResponse), /Can't reach the NEXT API/)
   } finally {
     globalThis.fetch = realFetch
   }

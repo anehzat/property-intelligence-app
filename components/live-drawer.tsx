@@ -180,7 +180,7 @@ export function LiveDrawer() {
               <div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="rounded-md border border-border px-1.5 py-0.5 text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
-                    Live · Cotality sandbox
+                    Live · Cotality
                   </span>
                   <CotalityLogo />
                 </div>
@@ -237,7 +237,7 @@ export function LiveDrawer() {
                 <Info className="mt-px size-3.5 shrink-0" />
                 <div className="space-y-1">
                   {siteChecksCover(l.state) && <p className="font-medium text-foreground">{AREA_LABEL[area]}</p>}
-                  {features.score && <p>Not scored yet. N3X7 score isn&apos;t available for live listings.</p>}
+                  {features.score && <p>Not scored yet. NEXT score isn&apos;t available for live listings.</p>}
                   {front?.frontage != null && (
                     <>
                       <p>Estimated from NSW cadastre lot and road boundaries.</p>

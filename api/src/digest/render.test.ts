@@ -34,7 +34,7 @@ const base = {
 }
 
 test("subject counts qualifying and new lots", () => {
-  assert.equal(renderDigest(base).subject, "N3X7 opportunities · 2026-12-23 · 3 lots (1 new)")
+  assert.equal(renderDigest(base).subject, "NEXT opportunities · 2026-12-23 · 3 lots (1 new)")
 })
 
 test("counts table: for sale, houses and land, land size unknown, qualifying; failed suburb says so", () => {
@@ -67,7 +67,7 @@ test("renders empty day", () => {
   assert.match(html, /No qualifying listings today/)
   assert.match(html, /Marrickville NSW 2204/)
   assert.match(text, /No qualifying listings today/)
-  assert.equal(subject, "N3X7 opportunities · 2026-12-23 · 0 lots (0 new)")
+  assert.equal(subject, "NEXT opportunities · 2026-12-23 · 0 lots (0 new)")
 })
 
 test("escapes html in listing fields", () => {

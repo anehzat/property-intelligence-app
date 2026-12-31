@@ -96,7 +96,7 @@ test("rpdataErrorMessage maps known keys to fixed messages and ignores unknown o
   assert.equal(rpdataErrorMessage("failed"), "RP Data sign-in failed. Please try again.")
   assert.equal(
     rpdataErrorMessage("in_use"),
-    "This RP Data account is already linked to another N3X7 user. Contact your N3X7 admin.",
+    "This RP Data account is already linked to another NEXT user. Contact your NEXT admin.",
   )
   assert.equal(rpdataErrorMessage("connect_failed"), "Couldn't connect your RP Data account. Please try again.")
   for (const k of [null, "", "Call 0400 000 000 now", "toString", "__proto__", "constructor"]) {
