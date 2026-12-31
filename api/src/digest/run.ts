@@ -109,7 +109,7 @@ export async function runDigest(deps: RunDeps): Promise<RunResult> {
     let sent = 0
     if (team.length && deps.config.to.length) {
       const newIds = await markSeen(qualifyingIds, date, deps.seen)
-      const email = renderDigest({ date, suburbs: team, evaluations: teamEvaluations, newIds, legal, logoUrl: deps.config.logoUrl })
+      const email = renderDigest({ date, suburbs: team, evaluations: teamEvaluations, newIds, legal, logoUrl: deps.config.logoUrl, appUrl: deps.config.appUrl ?? "https://next.eronka.com" })
       await deps.send({ to: deps.config.to, ...email })
       sent = 1
     }

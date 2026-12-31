@@ -25,6 +25,8 @@ export function LivePanel() {
     setLiveMinFrontage,
     liveNearStationM,
     setLiveNearStationM,
+    listingLinkNotice,
+    clearListingLinkNotice,
   } = useN3X7()
   // A radius typed in the search ("within 500m of station") joins the fixed choices
   const stationChoices = nearStationOptions.includes(liveNearStationM)
@@ -118,6 +120,14 @@ export function LivePanel() {
           <Info className="mt-px size-3 shrink-0" />
           Any Australian suburb Cotality knows. Frontage is estimated from NSW cadastre (NSW only). Station distance is straight-line, NSW train and metro stations. TOD flags aren&apos;t available yet.
         </p>
+        {listingLinkNotice && (
+          <div role="status" className="flex items-start justify-between gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-foreground">
+            <span>{listingLinkNotice}</span>
+            <button onClick={clearListingLinkNotice} className="shrink-0 text-muted-foreground hover:text-foreground">
+              Dismiss
+            </button>
+          </div>
+        )}
       </div>
 
       <ScrollArea className="min-h-0 flex-1">

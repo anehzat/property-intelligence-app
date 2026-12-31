@@ -7,6 +7,7 @@ import type { LegalSection } from "../legal.ts"
 import type { PrefsRecord } from "../alerts-store.ts"
 import type { SuburbResult } from "./collect.ts"
 import type { DesignLine, Evaluation } from "./evaluate.ts"
+import { listingLinkUrl } from "../../../lib/listing-link.ts"
 import { C, esc, facts, legalBlock, otherFlags } from "./render.ts"
 
 /** More than this in one email is unreadable; the rest are still unsent, so they go out on the next run. */
@@ -51,6 +52,8 @@ export interface Match {
   /** The user's designs that fit this lot. */
   designs: DesignLine[]
   suburb: string
+  /** The Cotality suburb query that found the lot, e.g. "Glebe NSW 2037", for the link to it. */
+  query: string
   alertIds: string[]
 }
 
@@ -79,7 +82,7 @@ export function matchesFor(rec: PrefsRecord, alerts: StoredAlert[], results: Sub
         if (m) {
           if (!m.alertIds.includes(a.id)) m.alertIds.push(a.id)
         } else {
-          out.set(l.id, { evaluation: e, designs, suburb: s.name, alertIds: [a.id] })
+          out.set(l.id, { evaluation: e, designs, suburb: s.name, query: result.suburb, alertIds: [a.id] })
         }
       }
     }
@@ -127,10 +130,11 @@ export function renderUserEmail(input: UserEmailInput): { subject: string; html:
   const alertsUrl = `${appUrl.replace(/\/+$/, "")}/alerts/`
   const chosen = rec.prefs.designIds.length ? designNames(rec.prefs.designIds).join(", ") : "any design"
 
+  const linkOf = (m: Match) => listingLinkUrl(appUrl, { id: m.evaluation.listing.id, suburb: m.query })
   const row = (m: Match) => {
     const flags = otherFlags(m.evaluation)
     return `<tr><td style="padding:10px 0;border-bottom:1px solid ${C.border}">
-<div style="font-size:14px;font-weight:600">${esc(m.evaluation.listing.address)}</div>
+<div style="font-size:14px;font-weight:600"><a href="${esc(linkOf(m))}" style="color:${C.text};text-decoration:underline">${esc(m.evaluation.listing.address)}</a></div>
 <div style="font-size:12px;color:${C.muted};margin-top:2px">${facts(m.evaluation).map(esc).join(" · ")}</div>
 <div style="font-size:13px;margin-top:6px">${m.designs.map((d) => `<a href="${esc(d.url)}" style="color:${C.accent}">${esc(d.name)}</a>${esc(designFacts(d))}`).join("<br>")}</div>
 ${flags.length ? `<div style="font-size:12px;color:${C.flag};margin-top:4px">Check: ${flags.map(esc).join(", ")}</div>` : ""}
@@ -152,7 +156,7 @@ ${groups.map((g) => `<h3 style="font-size:15px;margin:20px 0 4px">${esc(g.suburb
   for (const g of groups) {
     lines.push("", `== ${g.suburb} (${g.rows.length}) ==`)
     for (const m of g.rows) {
-      lines.push(m.evaluation.listing.address, `  ${facts(m.evaluation).join(" · ")}`)
+      lines.push(m.evaluation.listing.address, `  ${linkOf(m)}`, `  ${facts(m.evaluation).join(" · ")}`)
       for (const d of m.designs) lines.push(`  ${d.name}${designFacts(d)}`)
       const flags = otherFlags(m.evaluation)
       if (flags.length) lines.push(`  Check: ${flags.join(", ")}`)

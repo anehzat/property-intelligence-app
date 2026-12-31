@@ -3,6 +3,7 @@
 import type { LegalSection } from "../legal.ts"
 import type { SuburbResult } from "./collect.ts"
 import type { Evaluation } from "./evaluate.ts"
+import { listingLinkUrl } from "../../../lib/listing-link.ts"
 
 export interface DigestInput {
   /** Sydney date, "YYYY-MM-DD". */
@@ -13,6 +14,8 @@ export interface DigestInput {
   newIds: Set<string>
   legal: LegalSection[]
   logoUrl: string
+  /** The NEXT site; each address links to its listing there. */
+  appUrl: string
 }
 
 export interface DigestEmail {
@@ -73,7 +76,7 @@ export function legalBlock(legal: LegalSection[]): string {
 }
 
 export function renderDigest(input: DigestInput): DigestEmail {
-  const { date, suburbs, newIds, legal, logoUrl } = input
+  const { date, suburbs, newIds, legal, logoUrl, appUrl } = input
   const qualifying = input.evaluations.filter((e) => e.qualifies)
   const newCount = qualifying.filter((e) => newIds.has(e.listing.id)).length
   const subject = `NEXT opportunities · ${date} · ${qualifying.length} lots (${newCount} new)`
@@ -96,7 +99,8 @@ export function renderDigest(input: DigestInput): DigestEmail {
 <tr style="color:${C.muted}"><th ${TD}>Suburb</th><th ${TDN}>Cotality for sale</th><th ${TDN}>Houses / land</th><th ${TDN}>Land size unknown</th><th ${TDN}>Not checked</th><th ${TDN}>Qualifying</th></tr>
 ${countRows}</table>`
 
-  const listingHtml = (e: Evaluation) => {
+  const linkOf = (e: Evaluation, suburb: string) => listingLinkUrl(appUrl, { id: e.listing.id, suburb })
+  const listingHtml = (suburb: string) => (e: Evaluation) => {
     const isNew = newIds.has(e.listing.id)
     const badge = isNew
       ? `<span style="background:${C.newBg};color:${C.newText};font-size:11px;font-weight:600;padding:1px 6px;border-radius:8px;margin-right:6px">NEW</span>`
@@ -109,7 +113,7 @@ ${countRows}</table>`
       .join("<br>")
     const flags = otherFlags(e)
     return `<tr><td style="padding:10px 0;border-bottom:1px solid ${C.border}">
-<div style="font-size:14px;font-weight:600">${badge}${esc(e.listing.address)}</div>
+<div style="font-size:14px;font-weight:600">${badge}<a href="${esc(linkOf(e, suburb))}" style="color:${C.text};text-decoration:underline">${esc(e.listing.address)}</a></div>
 <div style="font-size:12px;color:${C.muted};margin-top:2px">${facts(e).map(esc).join(" · ")}</div>
 <div style="font-size:13px;margin-top:6px">${designs}</div>
 ${flags.length ? `<div style="font-size:12px;color:${C.flag};margin-top:4px">Check: ${flags.map(esc).join(", ")}</div>` : ""}
@@ -120,7 +124,7 @@ ${flags.length ? `<div style="font-size:12px;color:${C.flag};margin-top:4px">Che
         .filter(({ rows }) => rows.length)
         .map(
           ({ s, rows }) =>
-            `<h3 style="font-size:15px;margin:20px 0 4px">${esc(s.suburb)} (${rows.length})</h3><table cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse">${rows.map(listingHtml).join("")}</table>`,
+            `<h3 style="font-size:15px;margin:20px 0 4px">${esc(s.suburb)} (${rows.length})</h3><table cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse">${rows.map(listingHtml(s.suburb)).join("")}</table>`,
         )
         .join("")
     : `<p style="font-size:14px;color:${C.muted}">No qualifying listings today.</p>`
@@ -155,7 +159,7 @@ ${counts}${sections}${uncheckedHtml}
     if (!rows.length) continue
     lines.push(`== ${s.suburb} (${rows.length}) ==`)
     for (const e of rows) {
-      lines.push(`${newIds.has(e.listing.id) ? "[NEW] " : ""}${e.listing.address}`, `  ${facts(e).join(" · ")}`)
+      lines.push(`${newIds.has(e.listing.id) ? "[NEW] " : ""}${e.listing.address}`, `  ${linkOf(e, s.suburb)}`, `  ${facts(e).join(" · ")}`)
       for (const d of e.designs) {
         lines.push(`  ${d.name} · ${d.bedrooms} bed · ${d.dwellings} dwellings${d.variant === "dual-occupancy" ? " (dual occupancy)" : ""}`)
       }

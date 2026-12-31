@@ -29,7 +29,7 @@ const suburbs: SuburbResult[] = [
   { suburb: "Dulwich Hill NSW 2203", total: 0, searched: [], error: "boom" },
 ]
 const base = {
-  date: "2026-12-23", suburbs, legal, logoUrl: "https://next.eronka.com/cotality-logo.png",
+  date: "2026-12-23", suburbs, legal, logoUrl: "https://next.eronka.com/cotality-logo.png", appUrl: "https://next.eronka.com",
   evaluations: [ev(a), ev(b), ev(c), ev(unknownLand, false)], newIds: new Set(["cl-1"]),
 }
 
@@ -101,4 +101,11 @@ test("lots the NSW checks could not reach are counted and listed, not dropped", 
   assert.match(html, /Could not be checked today[\s\S]*7 Outage St[\s\S]*Zoning not checked/)
   assert.match(text, /1 not checked/)
   assert.match(text, /Could not be checked today[\s\S]*7 Outage St/)
+})
+
+test("each address links to its listing on the NEXT site, not left for Gmail to turn into a search link", () => {
+  const { html, text } = renderDigest(base)
+  const link = "https://next.eronka.com/?listing=cl-1&amp;suburb=Marrickville%20NSW%202204"
+  assert.ok(html.includes(`<a href="${link}"`), html)
+  assert.match(text, /https:\/\/next\.eronka\.com\/\?listing=cl-1&suburb=Marrickville%20NSW%202204/)
 })
