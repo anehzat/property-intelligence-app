@@ -28,6 +28,7 @@ cd api && pnpm test                     # API unit tests
 ./api/smoke.sh                          # end-to-end check of the deployed API
 ./api/create-user.sh <email> "<name>"   # invite a staff user (Cognito emails a temporary password)
 ./api/send-digest.sh                    # run the daily opportunity digest now (asks first)
+./api/send-digest.sh you@eronka.com     # test run: team digest to these addresses only, no user alerts, nothing stored
 ```
 
 Tests use Node's built-in runner on the pure `lib/` modules. Run one file with `node --test lib/search.test.ts`. Modules imported by tests must only use `import type` for local types, and runtime imports need a `.ts` extension. `next.config.mjs` sets `typescript.ignoreBuildErrors: true`, so `pnpm build` does **not** catch type errors. Type-check explicitly with `pnpm exec tsc --noEmit`.

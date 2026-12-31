@@ -229,3 +229,33 @@ test("a user's edit during the run wins over the digest's lastSentOn write", asy
   await runDigest(d)
   assert.equal((await prefs.get("u1"))?.prefs.alerts[0].lastSentOn, undefined)
 })
+
+test("parseTestRecipients: no `to` is a normal run; a valid list is a test run; anything else refuses", async () => {
+  const { parseTestRecipients } = await import("./run.ts")
+  assert.equal(parseTestRecipients(undefined), null)
+  assert.equal(parseTestRecipients({}), null)
+  assert.deepEqual(parseTestRecipients({ to: [" trong@eronka.com "] }), ["trong@eronka.com"])
+  // A typo must never fall back to the normal run, which emails every recipient and user.
+  assert.throws(() => parseTestRecipients({ to: [] }), /at least one/)
+  assert.throws(() => parseTestRecipients({ to: "trong@eronka.com" }), /list/)
+  assert.throws(() => parseTestRecipients({ to: ["not-an-email"] }), /not-an-email/)
+  assert.throws(() => parseTestRecipients({ to: Array(6).fill("a@b.co") }), /at most 5/)
+})
+
+test("a test run sends only the team digest to the given address and stores nothing", async () => {
+  const { testRunDeps } = await import("./run.ts")
+  const puts: string[] = []
+  const store: SeenStore = { getMany: async () => new Map(), putIfAbsent: async (id) => void puts.push(id) }
+  const prefs = createMemoryPrefsStore([user()])
+  const sentStore = createMemorySentStore()
+  const { d, sent } = deps({ seen: store, prefs, sent: sentStore })
+  const r = await runDigest(testRunDeps(d, ["trong@eronka.com"]))
+  assert.equal(sent.length, 1)
+  assert.deepEqual(sent[0].to, ["trong@eronka.com"])
+  assert.match(sent[0].subject, /^NEXT opportunities · 2026-12-23 · 2 lots \(2 new\)/)
+  assert.equal(r.userEmails, 0)
+  assert.deepEqual(puts, [])
+  // The real run afterwards still sees the user's listings as unsent.
+  const real = deps({ prefs, sent: sentStore })
+  assert.equal((await runDigest(real.d)).userEmails, 1)
+})

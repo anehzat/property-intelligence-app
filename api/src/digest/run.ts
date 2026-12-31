@@ -72,6 +72,39 @@ const byPrice = (x: Match, y: Match) =>
   (x.evaluation.listing.price ?? Infinity) - (y.evaluation.listing.price ?? Infinity) ||
   x.evaluation.listing.address.localeCompare(y.evaluation.listing.address)
 
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const MAX_TEST_RECIPIENTS = 5
+
+/**
+ * A manual run's payload, `{"to": ["trong@eronka.com"]}`, makes it a test run; no `to` (the schedule sends `{}`)
+ * is the normal run. A bad `to` throws instead of falling back, since the normal run emails everyone.
+ */
+export function parseTestRecipients(event: unknown): string[] | null {
+  const to = (event as { to?: unknown } | null | undefined)?.to
+  if (to === undefined) return null
+  if (!Array.isArray(to)) throw new Error("Test run: `to` must be a list of email addresses")
+  const list = to.map((t) => (typeof t === "string" ? t.trim() : ""))
+  if (list.length === 0) throw new Error("Test run: give at least one email address")
+  if (list.length > MAX_TEST_RECIPIENTS) throw new Error(`Test run: at most ${MAX_TEST_RECIPIENTS} addresses`)
+  const bad = list.filter((t) => !EMAIL.test(t))
+  if (bad.length) throw new Error(`Test run: not an email address: ${bad.map((b) => b || "(empty)").join(", ")}`)
+  return list
+}
+
+/**
+ * A test run: the team digest goes to `to` only (failures too), no user gets an alert email, and nothing is
+ * stored, so NEW badges and what each user was sent stay as the scheduled run left them.
+ */
+export function testRunDeps(deps: RunDeps, to: string[]): RunDeps {
+  return {
+    ...deps,
+    config: { ...deps.config, to, alertTo: to },
+    prefs: undefined,
+    sent: undefined,
+    seen: { getMany: (ids) => deps.seen.getMany(ids), putIfAbsent: async () => {} },
+  }
+}
+
 export async function runDigest(deps: RunDeps): Promise<RunResult> {
   const now = deps.now()
   const date = sydneyDate(now)
