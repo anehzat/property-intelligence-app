@@ -2,7 +2,7 @@
 import { SendEmailCommand, SESv2Client } from "@aws-sdk/client-sesv2"
 import { createCotality } from "./cotality.ts"
 import { nodeEvalDeps } from "./digest/evaluate.ts"
-import { runDigest, type Mail, type RunResult } from "./digest/run.ts"
+import { parseTestRecipients, runDigest, testRunDeps, type Mail, type RunDeps, type RunResult } from "./digest/run.ts"
 import { createDynamoPrefsStore, createDynamoSentStore } from "./alerts-store.ts"
 import { createDynamoSeenStore } from "./digest/seen.ts"
 import { loadLegal } from "./legal.ts"
@@ -32,10 +32,12 @@ async function send(m: Mail): Promise<void> {
   )
 }
 
-export async function handler(): Promise<RunResult> {
+/** The schedule invokes with `{}`; `./send-digest.sh <email>…` sends `{"to": [...]}` for a test run. */
+export async function handler(event?: unknown): Promise<RunResult> {
+  const testTo = parseTestRecipients(event)
   // Always the client credentials: a scheduled run has no signed-in user to link RP Data.
   const client = createCotality(loadCreds)
-  const result = await runDigest({
+  const deps: RunDeps = {
     client,
     evalDeps: nodeEvalDeps(),
     seen: createDynamoSeenStore(process.env.SEEN_TABLE ?? ""),
@@ -51,7 +53,8 @@ export async function handler(): Promise<RunResult> {
       logoUrl: process.env.DIGEST_LOGO_URL ?? "",
       appUrl: process.env.APP_URL ?? "https://next.eronka.com",
     },
-  })
-  console.log(JSON.stringify({ msg: "digest sent", ...result }))
+  }
+  const result = await runDigest(testTo ? testRunDeps(deps, testTo) : deps)
+  console.log(JSON.stringify({ msg: testTo ? "test digest sent" : "digest sent", testTo, ...result }))
   return result
 }
