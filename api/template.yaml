@@ -9,20 +9,9 @@ Parameters:
   SecretId:
     Type: String
     Default: n3x7/cotality
-  DigestSuburbs:
-    Type: String
-    Description: Semicolon-separated suburbs for the daily digest.
-    Default: Marrickville NSW 2204;Dulwich Hill NSW 2203;Petersham NSW 2049;Leichhardt NSW 2040
-  DigestTo:
-    Type: String
-    Description: Comma-separated digest recipients (each must be SES-verified while SES is in the sandbox).
-    Default: anehzat@eronka.com,trong@eronka.com
-  DigestFrom:
-    Type: String
-    Default: trong@eronka.com
   DigestAlertTo:
     Type: String
-    Description: Who hears about a failed digest run.
+    Description: Who hears about a failed alert email run.
     Default: trong@eronka.com
 
 Resources:
@@ -311,24 +300,8 @@ Resources:
             Path: /alerts
             Method: PUT
 
-  # Daily opportunity digest: 08:00 Sydney, for-sale lots where a 3+ bedroom Pattern Book design fits,
-  # then each user's alert email (their suburbs and designs), sent only when there's something new.
-  DigestSeen:
-    Type: AWS::DynamoDB::Table
-    DeletionPolicy: Retain
-    UpdateReplacePolicy: Retain
-    Properties:
-      TableName: n3x7-digest-seen
-      BillingMode: PAY_PER_REQUEST
-      AttributeDefinitions:
-        - AttributeName: propertyId
-          AttributeType: S
-      KeySchema:
-        - AttributeName: propertyId
-          KeyType: HASH
-      SSESpecification:
-        SSEEnabled: true
-
+  # Daily listing alerts: 08:00 Sydney, each user's alert email (their suburbs and designs), sent only when
+  # there's something new. (The old team digest's n3x7-digest-seen table was Retain, so it outlives this stack.)
   DigestLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
@@ -345,7 +318,7 @@ Resources:
       Runtime: nodejs22.x
       Architectures: [arm64]
       MemorySize: 512
-      # Lambda's maximum: users' alert suburbs are searched on top of the team's.
+      # Lambda's maximum: up to 10 suburbs per user are searched.
       Timeout: 900
       # The scheduler invokes asynchronously; Lambda would otherwise retry a failed run twice and repeat the alert email.
       EventInvokeConfig:
@@ -353,10 +326,7 @@ Resources:
       Environment:
         Variables:
           SECRET_ID: !Ref SecretId
-          SEEN_TABLE: !Ref DigestSeen
-          DIGEST_SUBURBS: !Ref DigestSuburbs
-          DIGEST_TO: !Ref DigestTo
-          DIGEST_FROM: !Ref DigestFrom
+          DIGEST_FROM: hello@eronka.com
           DIGEST_ALERT_TO: !Ref DigestAlertTo
           DIGEST_LOGO_URL: https://next.eronka.com/cotality-logo.png
           APP_URL: https://next.eronka.com
@@ -367,11 +337,6 @@ Resources:
             - Effect: Allow
               Action: secretsmanager:GetSecretValue
               Resource: !Sub arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${SecretId}-*
-            - Effect: Allow
-              Action:
-                - dynamodb:BatchGetItem
-                - dynamodb:PutItem
-              Resource: !GetAtt DigestSeen.Arn
             - Effect: Allow
               Action:
                 - dynamodb:Scan
@@ -409,7 +374,7 @@ Resources:
     Type: AWS::Scheduler::Schedule
     Properties:
       Name: n3x7-digest-daily
-      Description: NEXT opportunity digest, 08:00 Sydney time
+      Description: NEXT listing alert emails, 08:00 Sydney time
       ScheduleExpression: cron(0 8 * * ? *)
       ScheduleExpressionTimezone: Australia/Sydney
       FlexibleTimeWindow:
@@ -417,7 +382,7 @@ Resources:
       Target:
         Arn: !GetAtt DigestFunction.Arn
         RoleArn: !GetAtt DigestScheduleRole.Arn
-        # A failed run already emailed the alert; retrying could double-send the digest.
+        # A failed run already emailed the operator; retrying could double-send alert emails.
         RetryPolicy:
           MaximumRetryAttempts: 0
 
