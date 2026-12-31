@@ -4,7 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-N3X7.bot is an AI property intelligence UI prototype for Sydney investors and developers. It shows listings, an interactive planning map (LMR, TOD, development and constraint layers) and an AI analyst chat. Listings come from two sources the user switches between: **Demo** (`lib/mock-data.ts`) and **Live · Cotality** (the `api/` backend on AWS). The "AI" replies are still mocked in `lib/mock-data.ts`, and the NSW LMR/TOD map layers are live.
+The product is called **NEXT** (formerly N3X7). Use "NEXT" in anything users read: UI copy, email subjects and bodies. The old `n3x7` name stays in infrastructure and code identifiers (repo, `n3x7-api` stack, `n3x7/cotality` secret, DynamoDB tables, `useN3X7`, localStorage keys); don't rename those.
+
+NEXT is an AI property intelligence UI prototype for Sydney investors and developers. It shows listings, an interactive planning map (LMR, TOD, development and constraint layers) and an AI analyst chat. Listings come from two sources the user switches between: **Demo** (`lib/mock-data.ts`) and **Live · Cotality** (the `api/` backend on AWS). The "AI" replies are still mocked in `lib/mock-data.ts`, and the NSW LMR/TOD map layers are live.
 
 The repo is linked to a v0.app project. v0 pushes commits straight to this repo, and every merge to `main` auto-deploys on Vercel. Expect v0-generated commits, and keep changes in a shape v0 can keep editing (plain files, no unusual build tooling).
 

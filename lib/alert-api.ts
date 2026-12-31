@@ -23,7 +23,7 @@ async function call(url: string, token: string, init: RequestInit = {}): Promise
   try {
     r = await fetch(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token}` } })
   } catch {
-    throw new AlertsApiError(0, "Can't reach the N3X7 API.")
+    throw new AlertsApiError(0, "Can't reach the NEXT API.")
   }
   const body: unknown = await r.json().catch(() => null)
   if (!r.ok) {
@@ -36,7 +36,7 @@ async function call(url: string, token: string, init: RequestInit = {}): Promise
   try {
     return parsePrefs(body, true)
   } catch {
-    throw new AlertsApiError(r.status, "Unexpected response from the N3X7 API.")
+    throw new AlertsApiError(r.status, "Unexpected response from the NEXT API.")
   }
 }
 

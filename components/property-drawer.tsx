@@ -124,7 +124,7 @@ export function PropertyDrawer() {
                   <div className="flex flex-col items-center">
                     <ScoreRing score={p.score} size={68} stroke={6} />
                     <span className="mt-1 text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
-                      N3X7 Score
+                      NEXT Score
                     </span>
                   </div>
                 )}
@@ -224,7 +224,7 @@ export function PropertyDrawer() {
               {features.score && (
                 <div>
                   <h3 className="mb-3 text-sm font-semibold text-foreground">
-                    N3X7 Score Breakdown
+                    NEXT Score Breakdown
                   </h3>
                   <div className="space-y-3">
                     <ScoreBar
@@ -289,7 +289,7 @@ export function PropertyDrawer() {
                   }}
                 >
                   <Sparkles className="size-4" />
-                  Ask N3X7 about this
+                  Ask NEXT about this
                 </Button>
               )}
             </div>

@@ -36,7 +36,7 @@ test("addresses and names are escaped in the HTML", () => {
   const email = renderUserEmail({
     rec: rec([{ name: "Glebe", postcode: 2037 }]),
     date: "2026-12-28",
-    matches: [{ evaluation: e as never, designs: [{ id: "semis-01", name: "Semis 01", variant: "main", bedrooms: "3-4", dwellings: "2", url: "https://x/" }], suburb: "Glebe", alertIds: ["a"] }],
+    matches: [{ evaluation: e as never, designs: [{ id: "semis-01", name: "Semis 01", variant: "main", bedrooms: "3-4", dwellings: "2", url: "https://x/" }], suburb: "Glebe", query: "Glebe NSW 2037", alertIds: ["a"] }],
     total: 60,
     alerts: rec([{ name: "Glebe", postcode: 2037 }]).prefs.alerts,
     legal: [],
@@ -48,4 +48,23 @@ test("addresses and names are escaped in the HTML", () => {
   assert.match(email.text, /Showing 1 of 60/)
   assert.match(email.subject, /60 new sites for a Pattern Book design/)
   assert.match(email.text, /https:\/\/next\.eronka\.com\/alerts\//)
+})
+
+test("each address links to its listing on the NEXT site with the suburb query that found it", () => {
+  const e = {
+    listing: { id: "cl-42", address: "1 Test St Glebe", price: null, priceLabel: null, landSize: 500, beds: null },
+    area: "lmr", frontage: 13, flags: [], fits: [], designs: [],
+  }
+  const email = renderUserEmail({
+    rec: rec([{ name: "Glebe", postcode: 2037 }]),
+    date: "2026-12-28",
+    matches: [{ evaluation: e as never, designs: [], suburb: "Glebe", query: "Glebe NSW 2037", alertIds: ["a"] }],
+    total: 1,
+    alerts: rec([{ name: "Glebe", postcode: 2037 }]).prefs.alerts,
+    legal: [],
+    logoUrl: "https://next.eronka.com/cotality-logo.png",
+    appUrl: "https://next.eronka.com/",
+  })
+  assert.ok(email.html.includes('<a href="https://next.eronka.com/?listing=cl-42&amp;suburb=Glebe%20NSW%202037"'))
+  assert.match(email.text, /\n {2}https:\/\/next\.eronka\.com\/\?listing=cl-42&suburb=Glebe%20NSW%202037\n/)
 })

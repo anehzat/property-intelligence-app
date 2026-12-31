@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Invite a staff member to N3X7. Cognito emails them a temporary password.
+# Invite a staff member to NEXT. Cognito emails them a temporary password.
 set -euo pipefail
 
 AWS_PROFILE=n3x7

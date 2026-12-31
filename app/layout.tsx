@@ -12,9 +12,9 @@ const geistMono = Geist_Mono({
 })
 
 export const metadata: Metadata = {
-  title: 'N3X7.bot — AI Property Intelligence',
+  title: 'NEXT — AI Property Intelligence',
   description:
-    'Discover properties with future potential. N3X7.bot combines live listings, interactive maps and government planning intelligence for investors and developers.',
+    'Discover properties with future potential. NEXT combines live listings, interactive maps and government planning intelligence for investors and developers.',
   generator: 'v0.app',
 }
 

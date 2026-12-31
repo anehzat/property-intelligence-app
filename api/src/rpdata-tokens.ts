@@ -209,7 +209,7 @@ export function createTokenManager(deps: {
           refreshedAt: t,
         }
         if ((await store.link(rec, existing?.rpSub ?? null)) === "in-use") {
-          throw new RpDataError(409, "RPDATA_IN_USE", "This RP Data account is already linked to another N3X7 user")
+          throw new RpDataError(409, "RPDATA_IN_USE", "This RP Data account is already linked to another NEXT user")
         }
         remember(rec)
         return { connected: true as const, username: set.rpUsername }

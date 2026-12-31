@@ -29,6 +29,7 @@ import type { AlertPrefs } from "./alert-prefs"
 import { filterByFrontage, frontageApplies, frontageFor, type FrontageLookup } from "./frontage"
 import { filterByStation } from "./stations"
 import { config } from "./config"
+import { findListingPage, LINK_TYPES, parseListingLink, PENDING_LISTING_KEY } from "./listing-link"
 import { connectErrorKey, isRpStatus, redirectUriFor, rpdataEnabled, rpdataUrl, RPDATA_SKIP_KEY, shouldLoadLive } from "./rpdata"
 import type { RpErrorKey } from "./rpdata"
 import {
@@ -136,6 +137,9 @@ interface N3X7State {
   /** Listings hidden by the station filter because they have no NSW station (outside NSW, no coordinates). */
   liveHiddenNoStation: number
   selectedLive: LiveListing | null
+  /** Why a listing link from an email didn't open its listing; shown above the live list. */
+  listingLinkNotice: string | null
+  clearListingLinkNotice: () => void
   openLive: (l: LiveListing) => void
   closeLive: () => void
   savedLive: Record<string, LiveListing>
@@ -197,6 +201,7 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
   const [liveQuery, setLiveQueryState] = useState<LiveQuery>(defaultLiveQuery)
   const [live, setLive] = useState<LiveState>(idleLive)
   const [selectedLive, setSelectedLive] = useState<LiveListing | null>(null)
+  const [listingLinkNotice, setListingLinkNotice] = useState<string | null>(null)
   const [liveFrontage, setLiveFrontage] = useState<Record<string, FrontageLookup>>({})
   const [liveMinFrontage, setLiveMinFrontage] = useState(0)
   const [liveNearStationM, setLiveNearStationM] = useState(0)
@@ -211,13 +216,20 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
       id: "seed-1",
       role: "assistant",
       content:
-        "Hi, I'm N3X7 — your AI property analyst. Ask me about TOD areas, LMR upside, frontage, or how suburbs compare. Select a property to give me more context.",
+        "Hi, I'm NEXT — your AI property analyst. Ask me about TOD areas, LMR upside, frontage, or how suburbs compare. Select a property to give me more context.",
     },
   ])
 
   // Restore the Cognito session and the browser-only demo state after mount.
   useEffect(() => {
     let alive = true
+    // A listing link from an email: kept for after sign-in and RP Data, which redirect to "/" without the query.
+    try {
+      if (parseListingLink(window.location.search)) {
+        sessionStorage.setItem(PENDING_LISTING_KEY, window.location.search)
+        window.history.replaceState(null, "", window.location.pathname)
+      }
+    } catch {}
     currentUser().then((u) => {
       if (!alive) return
       setUser(u)
@@ -282,6 +294,7 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
   const setLiveQuery = useCallback((patch: Partial<LiveQuery>) => {
     noFlyRef.current = false
     liveSeqRef.current++
+    setListingLinkNotice(null)
     setLiveQueryState((prev) => ({ ...prev, ...patch, page: patch.page ?? 0 }))
   }, [])
   const openLive = useCallback((l: LiveListing) => {
@@ -289,6 +302,55 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
     setSelectedLive(l)
   }, [])
   const closeLive = useCallback(() => setSelectedLive(null), [])
+  const clearListingLinkNotice = useCallback(() => setListingLinkNotice(null), [])
+
+  // Opens the listing an email linked to, once live data can load. The API has no single-listing lookup,
+  // so this pages the suburb's houses and land (what the emails list) until the id turns up.
+  useEffect(() => {
+    if (!user || !shouldLoadLive(rpdata)) return
+    let link = null
+    try {
+      link = parseListingLink(sessionStorage.getItem(PENDING_LISTING_KEY) ?? "")
+      sessionStorage.removeItem(PENDING_LISTING_KEY)
+    } catch {}
+    if (!link) return
+    const { id, suburb } = link
+    const seq = ++liveSeqRef.current
+    const clientAuth = rpdata === "skipped"
+    const query: LiveQuery = { ...defaultLiveQuery, suburb, types: LINK_TYPES }
+    setDataSourceState("live")
+    setLiveNearStationM(0)
+    setListingLinkNotice(null)
+    ;(async () => {
+      let found: Awaited<ReturnType<typeof findListingPage<LiveListing>>> = null
+      let error: string | null = null
+      try {
+        const token = await getIdToken()
+        if (!token) throw new Error("Your session has expired. Sign in again.")
+        found = await findListingPage(id, (page) =>
+          fetchLive(listingsUrl(config.apiUrl, { ...query, page }, clientAuth), token, isListingsResponse),
+        )
+      } catch (e) {
+        error = e instanceof Error ? e.message : "Something went wrong."
+      }
+      // Another search, "Search this area" or sign-out happened meanwhile: it wins.
+      if (liveSeqRef.current !== seq) return
+      if (found) {
+        const l = found.listing
+        noFlyRef.current = true
+        setLiveQueryState({ ...query, page: found.page })
+        if (l.lat && l.lng) setFlyTarget({ center: [l.lat, l.lng], zoom: 17, key: Date.now() })
+        openLive(l)
+      } else {
+        setLiveQueryState(query)
+        setListingLinkNotice(
+          error
+            ? `Couldn't open the listing from your email: ${error}`
+            : `The listing from your email isn't for sale on Cotality any more. Showing houses and land for sale in ${suburb}.`,
+        )
+      }
+    })()
+  }, [user, rpdata, openLive])
 
   // Live listings aren't in the bundled data, so a snapshot is saved alongside the id.
   const toggleSaveLive = useCallback((l: LiveListing) => {
@@ -524,6 +586,7 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
     setLiveQueryState(defaultLiveQuery)
     setLive(idleLive)
     setSelectedLive(null)
+    setListingLinkNotice(null)
     setAddressPin(null)
     noFlyRef.current = false
     setRpdata("unknown")
@@ -615,6 +678,8 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
       liveHiddenUnknown: liveFiltered.hiddenUnknown,
       liveHiddenNoStation: liveFiltered.hiddenNoStation,
       selectedLive,
+      listingLinkNotice,
+      clearListingLinkNotice,
       openLive,
       closeLive,
       savedLive,
@@ -682,6 +747,8 @@ export function N3X7Provider({ children }: { children: ReactNode }) {
       liveNearStationM,
       liveFiltered,
       selectedLive,
+      listingLinkNotice,
+      clearListingLinkNotice,
       openLive,
       closeLive,
       savedLive,

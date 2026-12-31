@@ -88,7 +88,7 @@ export function PropertyCard({ property }: { property: Property }) {
             <div className="flex flex-col items-center">
               <ScoreRing score={property.score} size={52} />
               <span className="mt-1 text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
-                N3X7
+                NEXT
               </span>
             </div>
           )}

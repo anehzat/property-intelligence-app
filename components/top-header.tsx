@@ -28,7 +28,7 @@ export function TopHeader() {
       <div className="flex items-center gap-2 md:hidden">
         <Hexagon className="size-6 text-primary" fill="currentColor" />
         <span className="hidden text-sm font-semibold sm:inline">
-          N3X7<span className="text-primary">.bot</span>
+          NEXT
         </span>
       </div>
 

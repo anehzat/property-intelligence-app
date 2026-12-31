@@ -29,12 +29,12 @@ const suburbs: SuburbResult[] = [
   { suburb: "Dulwich Hill NSW 2203", total: 0, searched: [], error: "boom" },
 ]
 const base = {
-  date: "2026-12-23", suburbs, legal, logoUrl: "https://next.eronka.com/cotality-logo.png",
+  date: "2026-12-23", suburbs, legal, logoUrl: "https://next.eronka.com/cotality-logo.png", appUrl: "https://next.eronka.com",
   evaluations: [ev(a), ev(b), ev(c), ev(unknownLand, false)], newIds: new Set(["cl-1"]),
 }
 
 test("subject counts qualifying and new lots", () => {
-  assert.equal(renderDigest(base).subject, "N3X7 opportunities · 2026-12-23 · 3 lots (1 new)")
+  assert.equal(renderDigest(base).subject, "NEXT opportunities · 2026-12-23 · 3 lots (1 new)")
 })
 
 test("counts table: for sale, houses and land, land size unknown, qualifying; failed suburb says so", () => {
@@ -67,7 +67,7 @@ test("renders empty day", () => {
   assert.match(html, /No qualifying listings today/)
   assert.match(html, /Marrickville NSW 2204/)
   assert.match(text, /No qualifying listings today/)
-  assert.equal(subject, "N3X7 opportunities · 2026-12-23 · 0 lots (0 new)")
+  assert.equal(subject, "NEXT opportunities · 2026-12-23 · 0 lots (0 new)")
 })
 
 test("escapes html in listing fields", () => {
@@ -101,4 +101,11 @@ test("lots the NSW checks could not reach are counted and listed, not dropped", 
   assert.match(html, /Could not be checked today[\s\S]*7 Outage St[\s\S]*Zoning not checked/)
   assert.match(text, /1 not checked/)
   assert.match(text, /Could not be checked today[\s\S]*7 Outage St/)
+})
+
+test("each address links to its listing on the NEXT site, not left for Gmail to turn into a search link", () => {
+  const { html, text } = renderDigest(base)
+  const link = "https://next.eronka.com/?listing=cl-1&amp;suburb=Marrickville%20NSW%202204"
+  assert.ok(html.includes(`<a href="${link}"`), html)
+  assert.match(text, /https:\/\/next\.eronka\.com\/\?listing=cl-1&suburb=Marrickville%20NSW%202204/)
 })

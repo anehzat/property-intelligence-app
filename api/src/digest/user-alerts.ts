@@ -7,6 +7,7 @@ import type { LegalSection } from "../legal.ts"
 import type { PrefsRecord } from "../alerts-store.ts"
 import type { SuburbResult } from "./collect.ts"
 import type { DesignLine, Evaluation } from "./evaluate.ts"
+import { listingLinkUrl } from "../../../lib/listing-link.ts"
 import { C, esc, facts, legalBlock, otherFlags } from "./render.ts"
 
 /** More than this in one email is unreadable; the rest are still unsent, so they go out on the next run. */
@@ -51,6 +52,8 @@ export interface Match {
   /** The user's designs that fit this lot. */
   designs: DesignLine[]
   suburb: string
+  /** The Cotality suburb query that found the lot, e.g. "Glebe NSW 2037", for the link to it. */
+  query: string
   alertIds: string[]
 }
 
@@ -79,7 +82,7 @@ export function matchesFor(rec: PrefsRecord, alerts: StoredAlert[], results: Sub
         if (m) {
           if (!m.alertIds.includes(a.id)) m.alertIds.push(a.id)
         } else {
-          out.set(l.id, { evaluation: e, designs, suburb: s.name, alertIds: [a.id] })
+          out.set(l.id, { evaluation: e, designs, suburb: s.name, query: result.suburb, alertIds: [a.id] })
         }
       }
     }
@@ -117,7 +120,7 @@ export function renderUserEmail(input: UserEmailInput): { subject: string; html:
   const suburbs = suburbList(
     input.alerts.flatMap((a) => a.criteria.suburbs).filter((s, i, all) => all.findIndex((t) => t.name === s.name) === i),
   )
-  const subject = `N3X7 · ${total} new ${total === 1 ? "site" : "sites"} for ${designs} · ${date}`
+  const subject = `NEXT · ${total} new ${total === 1 ? "site" : "sites"} for ${designs} · ${date}`
   const intro = `${total} new for-sale ${total === 1 ? "site" : "sites"} in ${suburbs} where ${designs} fits, by lot area and width, with zoning that allows it.`
   const more = total > matches.length ? `Showing ${matches.length} of ${total}. The rest come in your next alert email.` : ""
   const groups = [...new Set(matches.map((m) => m.suburb))].map((s) => ({
@@ -127,10 +130,11 @@ export function renderUserEmail(input: UserEmailInput): { subject: string; html:
   const alertsUrl = `${appUrl.replace(/\/+$/, "")}/alerts/`
   const chosen = rec.prefs.designIds.length ? designNames(rec.prefs.designIds).join(", ") : "any design"
 
+  const linkOf = (m: Match) => listingLinkUrl(appUrl, { id: m.evaluation.listing.id, suburb: m.query })
   const row = (m: Match) => {
     const flags = otherFlags(m.evaluation)
     return `<tr><td style="padding:10px 0;border-bottom:1px solid ${C.border}">
-<div style="font-size:14px;font-weight:600">${esc(m.evaluation.listing.address)}</div>
+<div style="font-size:14px;font-weight:600"><a href="${esc(linkOf(m))}" style="color:${C.text};text-decoration:underline">${esc(m.evaluation.listing.address)}</a></div>
 <div style="font-size:12px;color:${C.muted};margin-top:2px">${facts(m.evaluation).map(esc).join(" · ")}</div>
 <div style="font-size:13px;margin-top:6px">${m.designs.map((d) => `<a href="${esc(d.url)}" style="color:${C.accent}">${esc(d.name)}</a>${esc(designFacts(d))}`).join("<br>")}</div>
 ${flags.length ? `<div style="font-size:12px;color:${C.flag};margin-top:4px">Check: ${flags.map(esc).join(", ")}</div>` : ""}
@@ -142,7 +146,7 @@ ${flags.length ? `<div style="font-size:12px;color:${C.flag};margin-top:4px">Che
 <p style="font-size:13px;color:${C.muted};margin:0 0 8px">${esc(intro)} Land restrictions are listed to check, not excluded. Indicative only, not a substitute for a Section 10.7 planning certificate.</p>
 ${more ? `<p style="font-size:13px;margin:0 0 8px">${esc(more)}</p>` : ""}
 ${groups.map((g) => `<h3 style="font-size:15px;margin:20px 0 4px">${esc(g.suburb)} (${g.rows.length})</h3><table cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse">${g.rows.map(row).join("")}</table>`).join("")}
-<p style="font-size:12px;color:${C.muted};margin:24px 0 0">You get this because of your N3X7 listing alerts (designs: ${esc(chosen)}). <a href="${esc(alertsUrl)}" style="color:${C.accent}">Change your alerts</a>.</p>
+<p style="font-size:12px;color:${C.muted};margin:24px 0 0">You get this because of your NEXT listing alerts (designs: ${esc(chosen)}). <a href="${esc(alertsUrl)}" style="color:${C.accent}">Change your alerts</a>.</p>
 <div style="margin-top:20px;background:${C.band};padding:12px 16px;border-radius:6px"><img src="${esc(logoUrl)}" alt="Cotality" width="120" style="display:block;height:auto"></div>
 <div style="margin-top:4px">${legalBlock(legal)}</div>
 </div></body></html>`
@@ -152,13 +156,13 @@ ${groups.map((g) => `<h3 style="font-size:15px;margin:20px 0 4px">${esc(g.suburb
   for (const g of groups) {
     lines.push("", `== ${g.suburb} (${g.rows.length}) ==`)
     for (const m of g.rows) {
-      lines.push(m.evaluation.listing.address, `  ${facts(m.evaluation).join(" · ")}`)
+      lines.push(m.evaluation.listing.address, `  ${linkOf(m)}`, `  ${facts(m.evaluation).join(" · ")}`)
       for (const d of m.designs) lines.push(`  ${d.name}${designFacts(d)}`)
       const flags = otherFlags(m.evaluation)
       if (flags.length) lines.push(`  Check: ${flags.join(", ")}`)
     }
   }
-  lines.push("", `You get this because of your N3X7 listing alerts (designs: ${chosen}). Change them: ${alertsUrl}`)
+  lines.push("", `You get this because of your NEXT listing alerts (designs: ${chosen}). Change them: ${alertsUrl}`)
   lines.push("", "Source: Cotality®")
   for (const sec of legal) lines.push("", sec.title, ...sec.paragraphs)
   return { subject, html, text: lines.join("\n") }

@@ -32,8 +32,8 @@ export default function ConnectRpDataPage() {
       <div>
         <h1 className="text-xl font-semibold text-foreground">Connect your RP Data account</h1>
         <p className="text-sm text-muted-foreground">
-          N3X7 uses your own RP Data account to access Cotality data. You&apos;ll sign in on
-          Cotality&apos;s page once; after that N3X7 keeps you connected.
+          NEXT uses your own RP Data account to access Cotality data. You&apos;ll sign in on
+          Cotality&apos;s page once; after that NEXT keeps you connected.
         </p>
       </div>
       {error && (
